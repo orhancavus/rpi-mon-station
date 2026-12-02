@@ -4,6 +4,13 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.14.0] - 2026-12-02
+
+### Changed
+- **Public Repository Release (`rpi-mon-station`)**:
+  - Published the sanitized codebase as a public GitHub repository (`https://github.com/orhancavus/rpi-mon-station`) with a clean commit history and `main` as the default branch.
+  - Updated repository URLs and clone instructions in `README.md`, `package.json`, and `docs/DEPLOYMENT_STANDARD.md`, and replaced example LAN IP values in `README.md` and `.env.example` with `<your-lan-ip>` placeholders.
+
 ## [1.13.1] - 2026-12-02
 
 ### Security
