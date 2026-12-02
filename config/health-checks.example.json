@@ -1,0 +1,17 @@
+{
+  "refreshIntervalMs": 30000,
+  "defaultTimeoutMs": 5000,
+  "services": [
+    {
+      "id": "sample-api",
+      "name": "Sample API",
+      "description": "Example Application API Health Endpoint",
+      "url": "https://app.example.com/api/health",
+      "method": "GET",
+      "expectedStatus": 200,
+      "timeoutMs": 5000,
+      "enabled": false,
+      "tags": ["raspberry-pi", "api", "example"]
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+# Changelog
+
+All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented in this file.
+
+For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
+
+## [1.13.1] - 2026-12-02
+
+### Security
+- **Public-Release Privacy Sanitization**:
+  - Replaced remaining personal domain examples in `app/components/SecurityCheckTab.tsx` and `lib/security-check.ts` with generic `https://rpi.example.com` placeholders.
+  - Updated `restart-tunnel.sh` to read `PUBLIC_URL` dynamically from the shell environment or local gitignored `.env` instead of using a hardcoded default, and documented the optional `PUBLIC_URL` variable in `.env.example`.
+
+## [1.13.0] - 2026-12-02
+
+### Added
+- **Release History Update Check & Cache-Clearing Refresh**:
+  - Added client-side version/build comparison and cache-busting reload helpers in `lib/client-refresh.ts` (`compareAppVersions`, `refreshAppWithCacheBust`, `cleanupCacheBustParams`) that clear browser Cache Storage entries, update/unregister Service Workers, force-revalidate the document with `cache: "reload"`, and navigate with cache-busting parameters before cleaning the URL.
+  - Added a **`Check for Updates`** action and an automatic **`New version available`** banner with **`Update & Refresh`** in `app/components/ReleaseHistoryTab.tsx`, wired to the loaded client version in `app/components/RaspberryPiStats.tsx`.
+
+## [1.12.0] - 2026-12-02
+
+### Added
+- **Server-Persisted Dashboard Layout & Portlet Organizer**:
+  - Added authenticated `GET` / `PUT` / `DELETE /api/layout` endpoint (`app/api/layout/route.ts`) with CSRF protection, payload size limits, and atomic per-profile (`normal` / `admin`) persistence in `lib/dashboard-layout.ts` (`config/dashboard-layout.json`, template in `config/dashboard-layout.example.json`).
+  - Added `app/components/PortletOrderModal.tsx` and `app/components/useDashboardLayout.ts` for reordering, pinning, shrinking, and resetting telemetry portlets across devices, with SSR initial layout loading in `app/page.tsx`.
+
+### Changed
+- **Uniform-Width Shrunk Portlets (Mobile & Desktop)**:
+  - Replaced variable-width `flex-wrap` metric pills in the `Top Telemetry Metrics` bar with an adaptive equal-width responsive CSS grid (`app/components/RaspberryPiStats.tsx`) so both single-shrink and `Shrink All` states align cleanly to full container width on mobile and uniform 1–4 columns on desktop.
+  - Aligned `System Telemetry Main Metrics` cards to the same responsive grid with dedicated sub-metric lines to prevent main value truncation, and refined compact shrunk portlet strip cards so titles and controls never wrap awkwardly in narrow columns.
+
+## [1.11.2] - 2026-12-01
+
+### Changed
+- **Theme-Aware Dual App Icons (Light & Dark)**:
+  - Added a dedicated Light Mode twin icon (`public/brand-icon-light.png`, `public/icon-light.png`) matching the Dark Hardware Telemetry emblem on a clean white-to-soft-slate surface.
+  - Wired automatic CSS theme switching (`block dark:hidden` / `hidden dark:block`) in the mobile and desktop headers plus `prefers-color-scheme` favicon icons in `app/layout.tsx`.
+
+## [1.11.1] - 2026-12-01
+
+### Changed
+- **Dark Hardware Telemetry App Icon & Branding**:
+  - Replaced the default favicon and header SVG mark with the custom Dark Hardware Telemetry icon (`app/icon.png`, `app/apple-icon.png`, `app/favicon.ico`, and `public/brand-icon.png`) across both the mobile sticky header and desktop header.
+
+## [1.11.0] - 2026-12-01
+
+### Added
+- **In-App Release History (`Tools → Releases / Release History`)**:
+  - Added server-side Keep a Changelog parser and short git commit lookup in `lib/changelog.ts` and authenticated endpoint `GET /api/changelog`.
+  - Added `app/components/ReleaseHistoryTab.tsx` with live search (version, date, or change), category filtering, `Raw Markdown` toggle, `Copy` and `Download (.md)` actions, active release highlight, and color-coded category badges in Light and Dark themes.
+  - Made the `vX.Y.Z` header version pill clickable on both desktop and mobile to jump directly to Release History, and opened `Tools → Releases` to Normal (Read-Only) users while keeping Admin utilities locked with in-place unlock prompts.
+- **Project Engineering Standards (`docs/`)**:
+  - Added `docs/DESIGN_STANDARD.md`, `docs/DEVELOPMENT_STANDARD.md`, `docs/TESTING_STANDARD.md`, and `docs/DEPLOYMENT_STANDARD.md` defining UI/UX, architecture, security, isolated testing, and post-deploy verification standards, linked from `README.md`.
+- **Full Historical Changelog**:
+  - Backfilled `CHANGELOG.md` with complete release history from `v1.0.0` through `v1.11.0`.
+
+## [1.10.0] - 2026-12-01
+
+### Added
+- **Mobile-First 3-Group Navigation (`Status` / `Apps` / `Tools`)**:
+  - Added a centralized, extensible navigation registry in `app/components/navigation.ts` (`NAV_GROUPS`, `NAV_SUB_ITEMS`) so new features under `Apps` and `Tools` can be added in one place.
+  - Added a fixed bottom tab bar (`< md`) with iOS `safe-area-inset-bottom` support, thumb-zone ergonomics, active top accent indicators, and glanceable status badges.
+  - Added a horizontal scrollable sub-menu pill strip for `Apps` (`Health Checks`, `RPi Actions`) and `Tools` (`Security`, `Network Scans`) while keeping `Status` (`System Telemetry`) distraction-free.
+  - Added per-group active tab memory (`lastTabByGroup`) and a clean `Admin Utilities Locked` gate card when accessing Admin tools in Read-Only mode.
+- **Compact Sticky Mobile Header (`< md`)**:
+  - Replaced the tall mobile banner with a ~56px sticky top bar displaying `RPi Monitor`, live polling indicator, hostname & CPU temperature, one-tap refresh, theme toggle, and an expandable `Admin ▾` / `RO ▾` drawer.
+- **Desktop 2-Tier Navigation (`>= md`)**:
+  - Upgraded desktop navigation to the `Status` / `Apps` / `Tools` primary group bar paired with a secondary horizontal sub-menu pill strip.
+- **Viewport & Layout Polish**:
+  - Exported Next.js `viewport` with `viewportFit: "cover"` in `app/layout.tsx`, added `.no-scrollbar` in `app/globals.css`, and added mobile footer clearance in `app/page.tsx`.
+
+## [1.9.0] - 2026-12-01
+
+### Added
+- **Remote Network Scans (`Network Scans` tab):** Added remote network scan upload endpoint, polling agent workflow, job management API, and Admin UI tab.
+- **Tunnel Restart & Status Helper:** Added `restart-tunnel.sh` and Next.js process monitoring in `run_with_tunel.sh`.
+
+### Security
+- **Dedicated Security Reports Storage:** Updated `scripts/security-check.mjs` to save reports into `security-reports/` with enhanced password handling instructions.
+
+## [1.8.0] - 2026-11-23
+
+### Added
+- **Security Posture Check Suite (`Security Check` tab):** Added `scripts/security-check.mjs`, `/api/security-check` API, and Admin UI tab with Markdown & JSON report output.
+- **Deep TLS & Transport Audits:** Added raw HTTPS request handling, CSP audits, error leakage detection, and CSRF enforcement verification.
+
+### Changed
+- **Cloudflare Tunnel Script:** Improved host resolution and startup setup in `run_with_tunel.sh`.
+
+## [1.7.0] - 2026-11-22
+
+### Security
+- **Loopback-First Binding:** Changed `start-prod.sh` and `run_with_tunel.sh` to bind `127.0.0.1:3000` by default (opt-in `--host 0.0.0.0` for direct LAN access).
+- **Read-Only Docker Socket Proxy:** Added `DOCKER_PROXY_URL` support with `256 KiB` bounded reads in `lib/system.ts` to avoid root-equivalent Docker group exposure.
+
+## [1.6.0] - 2026-11-22
+
+### Security
+- **Git-Ignored Deployment Configs:** Untracked `config/actions.json` and `config/health-checks.json` and added sanitized `*.example.json` templates.
+- **Infrastructure Hygiene:** Scrubbed personal usernames, LAN IPs, production domains, and absolute paths from config, scripts, and API responses.
+- **Narrowed `allowedDevOrigins`:** Restricted dev origins to loopback and explicit non-wildcard `ALLOWED_DEV_ORIGINS`.
+
+## [1.5.0] - 2026-11-22
+
+### Security
+- **Single-Flight Server-Side Caching:** Added `lib/single-flight-cache.ts` (`1.5s` TTL for telemetry, `10s` mtime-keyed TTL for health checks) to prevent subprocess exhaustion and outbound amplification.
+- **Bounded Response Streaming:** Added `lib/bounded-response.ts` capping health-check HTTP bodies at `16 KiB` to prevent OOM.
+
+## [1.4.0] - 2026-11-22
+
+### Security
+- **Standard HTTP Security Headers:** Added `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and HTTPS-only `HSTS` in `lib/security-headers.ts` and `proxy.ts`.
+- **Health Check URL Validation:** Restricted health-check URLs to `http://` and `https://` in `lib/url-validation.ts` to prevent `javascript:`/`data:` XSS.
+
+## [1.3.0] - 2026-11-22
+
+### Security
+- **Cookie-Only Revocable Sessions:** Removed `localStorage` tokens, enforced `HttpOnly` + `SameSite=Strict` + `Secure` cookies, and added immediate server-side session revocation in `lib/session-store.ts`.
+- **Defense-in-Depth CSRF Guards:** Added `lib/csrf.ts` checking `Sec-Fetch-Site`, `Origin`/`Referer`, and strict `Content-Type: application/json`.
+
+## [1.2.0] - 2026-11-22
+
+### Security
+- **Brute-Force Rate Limiting:** Added per-IP and global sliding-window rate limiting with exponential backoff (`HTTP 429`) on `POST /api/auth` in `lib/rate-limit.ts`.
+- **Salted `scrypt` Password Hashes:** Added `ADMIN_PASSWORD_HASH` / `NORMAL_PASSWORD_HASH` support with `npm run hash-password` (`scripts/hash-password.mjs`) and constant-time HMAC comparison in `lib/password.ts`.
+
+## [1.1.0] - 2026-11-21
+
+### Added
+- **Application Versioning & Wi-Fi Telemetry:** Added `lib/version.ts` version display in the header and enhanced Wi-Fi radio / SSID reporting.
+- **Role-Based Auth & RPi Actions:** Added Normal (Read-Only) and Admin profiles with whitelisted Raspberry Pi action execution.
+
+## [1.0.0] - 2026-11-14
+
+### Added
+- **Initial System Telemetry Dashboard:** Real-time CPU, SoC temperature, cooler fan, memory, swap, storage, network traffic, top processes, Docker containers, and systemd services monitoring.
+- **Dark Mode & App Health Checks:** Added Light/Dark theme switcher and configurable HTTP/TCP application health checks.

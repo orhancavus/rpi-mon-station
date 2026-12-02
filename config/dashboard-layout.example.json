@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "profiles": {
+    "normal": {
+      "version": 1,
+      "order": [
+        "soc-temp",
+        "cooler-fan",
+        "cpu-usage",
+        "memory-usage",
+        "cpu-cores",
+        "system-info",
+        "storage-disks",
+        "swap-cache",
+        "network-traffic",
+        "wifi-radio",
+        "ip-addresses",
+        "top-processes",
+        "docker-containers",
+        "systemd-services"
+      ],
+      "pinned": [],
+      "shrunk": [],
+      "updatedAt": null
+    },
+    "admin": {
+      "version": 1,
+      "order": [
+        "soc-temp",
+        "cooler-fan",
+        "cpu-usage",
+        "memory-usage",
+        "cpu-cores",
+        "system-info",
+        "storage-disks",
+        "swap-cache",
+        "network-traffic",
+        "wifi-radio",
+        "ip-addresses",
+        "top-processes",
+        "docker-containers",
+        "systemd-services"
+      ],
+      "pinned": [],
+      "shrunk": [],
+      "updatedAt": null
+    }
+  }
+}

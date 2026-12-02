@@ -1,0 +1,84 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Next.js & Turbopack build outputs
+/.next/
+/out/
+/build/
+/dist/
+/.turbo/
+
+# Environment variables & secrets
+.env
+.env*.local
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+!.env.example
+
+# Deployment-specific runtime configs (use config/*.example.json as templates)
+config/actions.json
+config/health-checks.json
+config/dashboard-layout.json
+!config/*.example.json
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# OS & system files
+.DS_Store
+*.pem
+Thumbs.db
+ehthumbs.db
+
+# Editor configurations
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local tunnel scripts & AI agent customizations
+start_cloudflared.sh
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agents/
+.agent/
+.claude/
+.cursor/
+
+docs/SECURITY_CHANGELOG.md
+
+# Generated security reports
+security-reports/
+security-report.md
+security-report-*.md
+security-report-*.json
+
+# Persisted remote network scan uploads
+remote-scans/
+__pycache__/
+*.pyc

@@ -1,0 +1,39 @@
+{
+  "name": "rpi_stat",
+  "version": "1.13.1",
+  "description": "Modern, lightweight, real-time system monitoring dashboard for Raspberry Pi built with Next.js 16, React 19, and Tailwind CSS v4.",
+  "license": "MIT",
+  "author": "orhancavus",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/orhancavus/rpi_stat.git"
+  },
+  "homepage": "https://github.com/orhancavus/rpi_stat#readme",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "start:prod": "./start-prod.sh",
+    "lint": "eslint",
+    "hash-password": "node scripts/hash-password.mjs",
+    "generate-agent-token": "node scripts/generate-agent-token.mjs",
+    "version:patch": "npm version patch",
+    "version:minor": "npm version minor",
+    "version:major": "npm version major"
+  },
+  "dependencies": {
+    "next": "^16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^16.4.6",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

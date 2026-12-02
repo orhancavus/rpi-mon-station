@@ -1,0 +1,36 @@
+{
+  "defaultTimeoutMs": 30000,
+  "actions": [
+    {
+      "id": "start-sample-app",
+      "name": "Start Sample App",
+      "app": "Sample App",
+      "description": "Starts the sample application service on Raspberry Pi",
+      "command": "/home/pi/apps/start_app.sh",
+      "workingDir": "/home/pi/apps",
+      "env": {
+        "APP_DIR": "/home/pi/apps/sample-app"
+      },
+      "variant": "start",
+      "timeoutMs": 30000,
+      "enabled": false,
+      "tags": ["sample-app", "app-control", "start"]
+    },
+    {
+      "id": "stop-sample-app",
+      "name": "Stop Sample App",
+      "app": "Sample App",
+      "description": "Stops the running sample application service on Raspberry Pi",
+      "command": "/home/pi/apps/stop_app.sh",
+      "workingDir": "/home/pi/apps",
+      "env": {
+        "APP_DIR": "/home/pi/apps/sample-app"
+      },
+      "variant": "stop",
+      "confirmPrompt": "Are you sure you want to stop the sample application?",
+      "timeoutMs": 30000,
+      "enabled": false,
+      "tags": ["sample-app", "app-control", "stop"]
+    }
+  ]
+}
