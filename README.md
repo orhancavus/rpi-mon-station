@@ -1,8 +1,33 @@
-# 🍓 rpi_stat - Raspberry Pi System Monitor
+# 🍓 rpi-mon-station - Raspberry Pi System Monitor
 
 A modern, lightweight, real-time system monitoring dashboard built for the **Raspberry Pi** using **Next.js 16 (Turbopack)**, **React 19**, and **Tailwind CSS v4**.
 
-![Raspberry Pi System Monitor](public/rpi_system_monitor.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/rpi-mon-station-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="public/rpi-mon-station-light.png" />
+    <img alt="rpi-mon-station — Raspberry Pi System Monitor Dashboard" src="public/rpi-mon-station-dark.png" width="100%" />
+  </picture>
+</p>
+
+<details>
+  <summary>📸 View both Dark &amp; Light themes side by side</summary>
+  <br />
+  <table>
+    <thead>
+      <tr>
+        <th align="center">🌙 Dark Mode</th>
+        <th align="center">☀️ Light Mode</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><img src="public/rpi-mon-station-dark.png" alt="rpi-mon-station Dark Mode" width="100%" /></td>
+        <td><img src="public/rpi-mon-station-light.png" alt="rpi-mon-station Light Mode" width="100%" /></td>
+      </tr>
+    </tbody>
+  </table>
+</details>
 
 ---
 
@@ -106,7 +131,7 @@ ADMIN_PASSWORD_HASH=scrypt:16384:8:1:<saltHex>:<hashHex>
 
 #### Generating Passwords & Salted `scrypt` Hashes
 
-`rpi_stat` never requires storing plaintext passwords in `.env`. Instead, generate salted `scrypt` hashes (`scrypt:16384:8:1:<saltHex>:<hashHex>`) using the built-in helper script (`scripts/hash-password.mjs`):
+`rpi-mon-station` never requires storing plaintext passwords in `.env`. Instead, generate salted `scrypt` hashes (`scrypt:16384:8:1:<saltHex>:<hashHex>`) using the built-in helper script (`scripts/hash-password.mjs`):
 
 1. **(Optional) Generate strong random passwords** (at least 8 characters; use distinct passwords for Normal and Admin):
    ```bash
@@ -167,15 +192,15 @@ To run the optimized production build (binds to `127.0.0.1:3000` by default for 
 ```
 
 > **Public exposure & Docker hardening:**
-> - When exposing `rpi_stat` via Cloudflare Tunnel (`./run_with_tunel.sh`), keep the app bound to `127.0.0.1` and place **Cloudflare Access** (Zero Trust) in front of the tunnel for defense-in-depth.
-> - Avoid adding the `rpi_stat` service user to the `docker` group (which grants root-equivalent host access). Instead, run a read-only Docker socket proxy bound to `127.0.0.1:2375` (e.g., `tecnativa/docker-socket-proxy` with `CONTAINERS=1` and `POST=0`) and set `DOCKER_PROXY_URL=http://127.0.0.1:2375` in `.env`.
+> - When exposing `rpi-mon-station` via Cloudflare Tunnel (`./run_with_tunel.sh`), keep the app bound to `127.0.0.1` and place **Cloudflare Access** (Zero Trust) in front of the tunnel for defense-in-depth.
+> - Avoid adding the `rpi-mon-station` service user to the `docker` group (which grants root-equivalent host access). Instead, run a read-only Docker socket proxy bound to `127.0.0.1:2375` (e.g., `tecnativa/docker-socket-proxy` with `CONTAINERS=1` and `POST=0`) and set `DOCKER_PROXY_URL=http://127.0.0.1:2375` in `.env`.
 
 ---
 
 ## 📁 Project Structure
 
 ```text
-rpi_stat/
+rpi-mon-station/
 ├── app/
 │   ├── api/
 │   │   └── system/
@@ -208,7 +233,7 @@ npm install -g pm2
 
 # Build and start
 npm run build
-pm2 start npm --name "rpi-stat" -- run start
+pm2 start npm --name "rpi-mon-station" -- run start
 
 # Setup PM2 to launch on system boot
 pm2 startup
@@ -217,7 +242,7 @@ pm2 save
 
 ### Using systemd
 
-Create `/etc/systemd/system/rpi-stat.service`:
+Create `/etc/systemd/system/rpi-mon-station.service`:
 
 ```ini
 [Unit]
@@ -227,7 +252,7 @@ After=network.target
 [Service]
 Type=simple
 User=pi
-WorkingDirectory=/home/pi/rpi_stat
+WorkingDirectory=/home/pi/rpi-mon-station
 ExecStart=/usr/bin/npm run start
 Restart=always
 RestartSec=10
@@ -241,8 +266,8 @@ WantedBy=multi-user.target
 Enable and start the service:
 
 ```bash
-sudo systemctl enable rpi-stat
-sudo systemctl start rpi-stat
+sudo systemctl enable rpi-mon-station
+sudo systemctl start rpi-mon-station
 ```
 
 ---
