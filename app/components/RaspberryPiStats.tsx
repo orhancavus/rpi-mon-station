@@ -28,6 +28,7 @@ import { APP_VERSION } from "@/lib/version";
 import { cleanupCacheBustParams } from "@/lib/client-refresh";
 import { SecurityCheckTab } from "./SecurityCheckTab";
 import { NetworkScansTab } from "./NetworkScansTab";
+import { PowerScheduleTab } from "./PowerScheduleTab";
 import { ReleaseHistoryTab } from "./ReleaseHistoryTab";
 import { PortletOrderModal } from "./PortletOrderModal";
 import { useDashboardLayout } from "./useDashboardLayout";
@@ -474,6 +475,22 @@ function renderSubTabIcon(tab: ActiveTab, className = "w-4 h-4 shrink-0") {
           <path d="M7.76 16.24a6 6 0 0 1 0-8.49" />
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
           <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
+        </svg>
+      );
+    case "power-schedule":
+      return (
+        <svg
+          className={`${className} text-amber-500`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+          <line x1="12" y1="2" x2="12" y2="12" />
         </svg>
       );
     case "changelog":
@@ -6023,7 +6040,12 @@ export function RaspberryPiStats({
         <NetworkScansTab onUnauthorized={handleUnauthorizedSession} />
       )}
 
-      {/* TAB 6: RELEASE HISTORY / CHANGELOG (ALL AUTHENTICATED USERS) */}
+      {/* TAB 6: POWER SCHEDULE (ADMIN ONLY) */}
+      {activeTab === "power-schedule" && isAdmin && (
+        <PowerScheduleTab onUnauthorized={handleUnauthorizedSession} />
+      )}
+
+      {/* TAB 7: RELEASE HISTORY / CHANGELOG (ALL AUTHENTICATED USERS) */}
       {activeTab === "changelog" && (
         <ReleaseHistoryTab
           onUnauthorized={handleUnauthorizedSession}

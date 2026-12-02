@@ -6,6 +6,7 @@ export type ActiveTab =
   | "actions"
   | "security"
   | "network-scans"
+  | "power-schedule"
   | "changelog";
 
 export interface NavSubItemConfig {
@@ -87,6 +88,14 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
     label: "Network Scans",
     shortLabel: "Network Scans",
     description: "Inspect remote LAN scan reports and discovered devices",
+    requiresAdmin: true,
+  },
+  {
+    id: "power-schedule",
+    group: "tools",
+    label: "Power Schedule",
+    shortLabel: "Power",
+    description: "Schedule automatic daily shutdown and hardware RTC wake-up",
     requiresAdmin: true,
   },
   {
