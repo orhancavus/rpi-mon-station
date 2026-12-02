@@ -1,6 +1,6 @@
 {
   "name": "rpi_stat",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "description": "Modern, lightweight, real-time system monitoring dashboard for Raspberry Pi built with Next.js 16, React 19, and Tailwind CSS v4.",
   "license": "MIT",
   "author": "orhancavus",

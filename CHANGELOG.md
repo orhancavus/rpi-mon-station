@@ -4,6 +4,13 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.14.1] - 2026-12-03
+
+### Changed
+- **README Theme Previews & `rpi-mon-station` Branding Polish**:
+  - Added theme-aware Dark and Light dashboard screenshots (`public/rpi-mon-station-dark.png`, `public/rpi-mon-station-light.png`) with an automatic `<picture>` hero preview and a collapsible side-by-side comparison table in `README.md`.
+  - Updated remaining public-facing documentation examples (PM2, systemd, project tree) in `README.md` and placeholder URLs/service references in `app/components/NetworkScansTab.tsx` and `scripts/generate-agent-token.mjs` to `rpi-mon-station`.
+
 ## [1.14.0] - 2026-12-02
 
 ### Changed
