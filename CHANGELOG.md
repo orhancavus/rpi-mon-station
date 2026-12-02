@@ -4,6 +4,13 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.16.0] - 2026-12-03
+
+### Added
+- **Power Schedule Control Panel (`Tools → Power Schedule`)**:
+  - Added an Admin-only **Power Schedule** tab (`app/components/PowerScheduleTab.tsx`, registered in `app/components/navigation.ts` and `app/components/RaspberryPiStats.tsx`) to configure automated daily/weekday shutdowns via `systemd` timers and hardware RTC power-on via Raspberry Pi 5 `/sys/class/rtc/rtc0/wakealarm`.
+  - Added server-side schedule management (`lib/power-schedule.ts`), Admin-protected API endpoint (`app/api/power-schedule/route.ts`, enforced in `proxy.ts` with CSRF + `no-store` headers), and a strictly validated privileged system helper (`scripts/rpi-power-schedule-ctl.sh`) supporting schedule updates, clearing pending RTC wake alarms, immediate confirmed sleep with RTC wake, and recent `journalctl` activity logs.
+
 ## [1.15.0] - 2026-12-03
 
 ### Added
