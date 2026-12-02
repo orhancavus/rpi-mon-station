@@ -81,8 +81,8 @@ A modern, lightweight, real-time system monitoring dashboard built for the **Ras
 ### 1. Installation
 
 ```bash
-git clone https://github.com/orhancavus/rpi_stat.git
-cd rpi_stat
+git clone https://github.com/orhancavus/rpi-mon-station.git
+cd rpi-mon-station
 npm install
 ```
 

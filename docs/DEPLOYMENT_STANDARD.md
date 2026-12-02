@@ -46,7 +46,7 @@ git tag vX.Y.Z
 
 ### Adım 4 — GitHub'a Push
 ```bash
-git push origin master --tags
+git push origin main --tags
 ```
 
 ### Adım 5 — Canlı Ortama Alma (Deploy)
@@ -91,7 +91,7 @@ Canlıda beklenmeyen bir hata tespit edilirse:
 ```bash
 # Seçenek A — Son release commit'ini güvenli şekilde geri al (önerilen, git geçmişini korur)
 git revert HEAD --no-edit
-git push origin master
+git push origin main
 ./restart-tunnel.sh
 
 # Seçenek B — Acil durumda bilinen son stabil etikete geçici dönüş
