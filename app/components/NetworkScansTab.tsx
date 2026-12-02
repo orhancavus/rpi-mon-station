@@ -24,11 +24,11 @@ function getOriginSnapshot(): string {
   if (typeof window !== "undefined") {
     return window.location.origin;
   }
-  return "https://<your-rpi-stat-url>";
+  return "https://<your-rpi-mon-station-url>";
 }
 
 function getOriginServerSnapshot(): string {
-  return "https://<your-rpi-stat-url>";
+  return "https://<your-rpi-mon-station-url>";
 }
 
 function formatRelativeTime(iso: string): string {
@@ -516,7 +516,7 @@ export function NetworkScansTab({ onUnauthorized }: NetworkScansTabProps) {
                 REMOTE_SCAN_AGENT_TOKEN_HASH
               </code>{" "}
               to <code className="font-mono">.env</code>, and restart{" "}
-              <code className="font-mono">rpi_stat</code>:
+              <code className="font-mono">rpi-mon-station</code>:
             </p>
             <pre className="p-2.5 rounded-lg bg-zinc-950 text-zinc-100 text-[11px] font-mono overflow-x-auto">
               npm run generate-agent-token

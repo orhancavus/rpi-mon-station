@@ -24,7 +24,7 @@ function main() {
   console.log("");
   console.log("=== Remote Scan Agent Token Generated ===");
   console.log("");
-  console.log("1. Add this line to your Raspberry Pi .env file (and restart rpi_stat):");
+  console.log("1. Add this line to your Raspberry Pi .env file (and restart rpi-mon-station):");
   console.log(`   ${envLine}`);
   console.log("");
   console.log("2. Save this plaintext token securely for your laptop agent (shown once):");
@@ -33,7 +33,7 @@ function main() {
   console.log("3. Example usage on your laptop:");
   console.log(`   export RPI_STAT_AGENT_TOKEN="${token}"`);
   console.log(
-    `   python3 scripts/remote-scan-agent.py agent --url https://<your-rpi-stat-url> --name "My Laptop"`
+    `   python3 scripts/remote-scan-agent.py agent --url https://<your-rpi-mon-station-url> --name "My Laptop"`
   );
   console.log("");
 }
