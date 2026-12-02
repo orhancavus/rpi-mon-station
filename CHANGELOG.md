@@ -4,6 +4,13 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.15.0] - 2026-12-03
+
+### Added
+- **One-Line Installer & Updater (`install.sh`)**:
+  - Added an idempotent `install.sh` script supporting `curl -fsSL ... | bash` installation and updates with prerequisite checks (`git`, `openssl`, `node >= 20`, `npm`), interactive `/dev/tty` salted `scrypt` password hashing into a `chmod 600` `.env`, clean production builds, and optional `systemd` service configuration (`--host`, `--port`, `--dir`, `--service`, `--no-service`, `--service-name`, `--skip-build`).
+  - Documented the **Quick Install (One-Line)** workflow and download-before-running alternative in `README.md`.
+
 ## [1.14.1] - 2026-12-03
 
 ### Changed
