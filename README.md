@@ -98,7 +98,7 @@ npm run hash-password   # Run once for NORMAL_PASSWORD_HASH, once for ADMIN_PASS
 ```
 
 ```dotenv
-ALLOWED_DEV_ORIGINS=192.168.1.100,rpi.example.com
+ALLOWED_DEV_ORIGINS=<your-lan-ip>,rpi.example.com
 AUTH_SECRET=<output of: openssl rand -hex 32>
 NORMAL_PASSWORD_HASH=scrypt:16384:8:1:<saltHex>:<hashHex>
 ADMIN_PASSWORD_HASH=scrypt:16384:8:1:<saltHex>:<hashHex>
