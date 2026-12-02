@@ -103,7 +103,30 @@ A modern, lightweight, real-time system monitoring dashboard built for the **Ras
 - **npm** (or pnpm / yarn)
 - **Raspberry Pi OS**: `vcgencmd` is included by default. If running in a minimal container, ensure access to `/sys/class/thermal/thermal_zone0/temp`.
 
-### 1. Installation
+### ⚡ Quick Install (One-Line)
+
+Install or update `rpi-mon-station` in one command (checks prerequisites, clones/updates into `~/rpi-mon-station`, generates `AUTH_SECRET`, hashes your Normal & Admin passwords into a `chmod 600` `.env`, builds for production, and optionally configures a `systemd` service):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/orhancavus/rpi-mon-station/main/install.sh | bash
+```
+
+**With custom options** (e.g., direct LAN access + automatic `systemd` service):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/orhancavus/rpi-mon-station/main/install.sh | bash -s -- --host 0.0.0.0 --port 3000 --service
+```
+
+> **Prefer to inspect before running?**
+> ```bash
+> curl -fsSLO https://raw.githubusercontent.com/orhancavus/rpi-mon-station/main/install.sh
+> less install.sh
+> bash install.sh
+> ```
+
+---
+
+### 1. Manual Installation
 
 ```bash
 git clone https://github.com/orhancavus/rpi-mon-station.git
@@ -215,6 +238,7 @@ rpi-mon-station/
 │   └── system.ts                # Hardware metric extraction (CPU, RAM, Temp, OS)
 ├── public/                      # Static assets & dashboard preview
 ├── .env.example                 # Environment variable template
+├── install.sh                   # One-line installer & updater script
 ├── LICENSE                      # MIT License
 ├── next.config.ts               # Next.js & Turbopack configuration
 ├── package.json
