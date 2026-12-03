@@ -4,6 +4,15 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.18.0] - 2026-12-03
+
+### Added
+- **Enhanced Local LAN Discovery, Single-Host Security Inspect & Watch Mode (`Tools → Network Scans`)**:
+  - Added automatic **mDNS / DNS-SD service discovery** (`avahi-browse`) and IEEE 802 **Private / Randomized MAC** detection in `lib/network-scans.ts`, enriching discovered devices with `.local` hostnames, device models, and friendly service badges (`AirPlay`, `Chromecast`, `Home Assistant`, `HomeKit`, `Printer`, `SSH`, `SMB`, `ESPHome`, etc.).
+  - Upgraded **Deep Scan** mode with Linux NSS (`getent hosts`) hostname resolution and `nmap -sT -sV --version-light` across 23 common LAN ports for service version detection and banner/CPE OS inference.
+  - Added single-host **Security Profile (`Inspect`)** endpoint (`POST /api/network-scans/inspect`, Admin-only + CSRF + local-subnet validated) and modal in `app/components/NetworkScansTab.tsx` scanning 44 security-relevant TCP ports (including Docker API, Telnet, FTP, Redis, MongoDB, Elasticsearch, Memcached, RDP, VNC, SMB) with rule-based `HIGH` / `MEDIUM` / `INFO` findings.
+  - Added a non-overlapping **Watch** mode toggle in `app/components/NetworkScansTab.tsx` that periodically compares consecutive scans and reports live `NEW`, `ONLINE`, `OFFLINE`, and `CHANGED` device events.
+
 ## [1.17.0] - 2026-12-03
 
 ### Changed
