@@ -4,6 +4,18 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.17.0] - 2026-12-03
+
+### Changed
+- **Simplified Local Raspberry Pi Network Scans (`Tools → Network Scans`)**:
+  - Replaced the remote laptop polling/push agent workflow with a direct, zero-config local LAN scanner (`lib/network-scans.ts`) that automatically detects the Raspberry Pi's active network interface, subnet, gateway, and optional Wi-Fi SSID.
+  - Supports **Quick (Active Devices)** and **Full (Devices + Common Open Ports)** modes using local `nmap` XML parsing with a built-in Linux `ping`/ARP/TCP fallback, automatic MAC/vendor enrichment via `ip neigh` and OUI lookup, `This Pi`/`Gateway` badges, search filtering, and CSV/JSON export in `app/components/NetworkScansTab.tsx`.
+  - Consolidated the network scan backend into a single Admin-only `GET`/`POST /api/network-scans` route (`app/api/network-scans/route.ts`).
+
+### Removed
+- **Remote Laptop Agent Machinery**:
+  - Removed `scripts/remote-scan-agent.py`, `scripts/generate-agent-token.mjs`, `lib/remote-scans.ts`, `lib/remote-scan-auth.ts`, the `/api/network-scans/agent/*` and `/api/network-scans/jobs` endpoints, and the `REMOTE_SCAN_AGENT_TOKEN_HASH` proxy/env configuration.
+
 ## [1.16.0] - 2026-12-03
 
 ### Added
