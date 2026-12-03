@@ -2,6 +2,7 @@ export type NavGroupId = "status" | "apps" | "tools";
 
 export type ActiveTab =
   | "telemetry"
+  | "trends"
   | "health"
   | "actions"
   | "security"
@@ -58,6 +59,14 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
     label: "System Telemetry",
     shortLabel: "Telemetry",
     description: "Real-time CPU, thermal, memory, storage, and network metrics",
+  },
+  {
+    id: "trends",
+    group: "status",
+    label: "24h Trends",
+    shortLabel: "24h Trends",
+    description:
+      "Last 24 hours of SoC temperature, cooler fan, CPU load, and memory usage",
   },
   {
     id: "health",

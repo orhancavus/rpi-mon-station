@@ -80,5 +80,9 @@ security-report-*.json
 
 # Persisted remote network scan uploads
 remote-scans/
+
+# Persisted 24-hour telemetry history
+data/
+
 __pycache__/
 *.pyc

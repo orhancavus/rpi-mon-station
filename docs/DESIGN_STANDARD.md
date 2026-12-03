@@ -10,7 +10,7 @@ Uygulama her zaman **3 ana kategori** etrafında konumlanır. Yeni bir özellik 
 
 | Ana Grup (`NavGroupId`) | Görünen Etiket | Sorumluluk Alanı | Mevcut Alt Ekranlar |
 | :--- | :--- | :--- | :--- |
-| `status` | **Status** | Raspberry Pi donanım & sistem telemetrisi | `System Telemetry` *(tek ekran — doğrudan açılır)* |
+| `status` | **Status** | Raspberry Pi donanım & sistem telemetrisi | `System Telemetry`, `24h Trends` |
 | `apps` | **Apps** | Lokal uygulamaları izleme ve yönetme | `App Health Checks`, `RPi Actions` *(genişlemeye açık: Docker, PM2, servis logları vb.)* |
 | `tools` | **Tools** | Yardımcı araçlar, güvenlik ve bilgilendirme | `Security Check`, `Network Scans`, `Release History` *(genişlemeye açık: DNS, Speedtest, Backup vb.)* |
 
@@ -31,9 +31,8 @@ Uygulama her zaman **3 ana kategori** etrafında konumlanır. Yeni bir özellik 
   - İçerik ve `<footer>` alt çubuğun arkasında kalmaması için alt boşluk (`pb-24 md:pb-4`) korunur.
   - Aktif sekmede üst ince vurgu çizgisi (`h-0.5 w-10`) ve simge köşe rozetleri (örn. `Apps` üzerinde canlı sağlık sayısı) birbirine temas etmeyecek boşlukla (`pt-3`, `-top-1`) konumlanır.
 - **Yatay Alt-Menü Pill Çubuğu:**
-  - `Status` tek ana ekran olduğundan ek alt menü çubuğu gösterilmez; ilk açılışta (above-the-fold) doğrudan canlı metrik kartları görünür.
-  - `Apps` ve `Tools` altında yatay kaydırılabilir (`overflow-x-auto no-scrollbar`) kompakt pill butonları kullanılır.
-  - Mobilde uzun etiketler için `shortLabel` (`Health Checks`, `Security`, `Releases`) tercih edilir.
+  - Birden fazla alt ekrana sahip ana gruplarda (`Status`, `Apps`, `Tools`) yatay kaydırılabilir (`overflow-x-auto no-scrollbar`) kompakt pill butonları kullanılır.
+  - Mobilde uzun etiketler için `shortLabel` (`Telemetry`, `24h Trends`, `Health Checks`, `Security`, `Releases`) tercih edilir.
 
 ### 2.2 Masaüstü Yerleşim (`>= 768px`)
 - Üstte tam donanım ve oturum bilgilerini gösteren geniş banner kartı korunur.

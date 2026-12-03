@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getSerializableSystemDetails } from "@/lib/system";
+import { getMetricsHistory } from "@/lib/metrics-history";
 import { runAllHealthChecks } from "@/lib/health";
 import { getActionsSummary } from "@/lib/actions";
 import { getDashboardLayout } from "@/lib/dashboard-layout";
@@ -41,6 +42,7 @@ async function SystemStatsLoader() {
     return (
       <RaspberryPiStats
         initialData={null}
+        initialHistoryData={null}
         initialHealthData={null}
         initialActionsData={null}
         initialProfile={initialProfile}
@@ -52,17 +54,24 @@ async function SystemStatsLoader() {
 
   const isAdmin = profile.role === "admin" && profile.canExecuteActions;
 
-  const [initialData, initialHealthData, initialActionsData, initialLayout] =
-    await Promise.all([
-      getSerializableSystemDetails(),
-      runAllHealthChecks(),
-      isAdmin ? getActionsSummary() : Promise.resolve(null),
-      getDashboardLayout(profile.role),
-    ]);
+  const [
+    initialData,
+    initialHistoryData,
+    initialHealthData,
+    initialActionsData,
+    initialLayout,
+  ] = await Promise.all([
+    getSerializableSystemDetails(),
+    getMetricsHistory("24h"),
+    runAllHealthChecks(),
+    isAdmin ? getActionsSummary() : Promise.resolve(null),
+    getDashboardLayout(profile.role),
+  ]);
 
   return (
     <RaspberryPiStats
       initialData={initialData}
+      initialHistoryData={initialHistoryData}
       initialHealthData={initialHealthData}
       initialActionsData={initialActionsData}
       initialProfile={initialProfile}

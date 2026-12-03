@@ -10,6 +10,10 @@ import {
 } from "react";
 import Image from "next/image";
 import type { SerializableSystemDetails } from "@/lib/system";
+import type {
+  HistoryMetricKey,
+  MetricsHistoryPayload,
+} from "@/lib/metrics-history-shared";
 import type { HealthCheckSummary, HealthStatus } from "@/lib/health";
 import { sanitizeHttpUrl } from "@/lib/url-validation";
 import type {
@@ -30,6 +34,8 @@ import { SecurityCheckTab } from "./SecurityCheckTab";
 import { NetworkScansTab } from "./NetworkScansTab";
 import { PowerScheduleTab } from "./PowerScheduleTab";
 import { ReleaseHistoryTab } from "./ReleaseHistoryTab";
+import { MetricSparkline } from "./MetricSparkline";
+import { TelemetryTrendsTab } from "./TelemetryTrendsTab";
 import { PortletOrderModal } from "./PortletOrderModal";
 import { useDashboardLayout } from "./useDashboardLayout";
 import {
@@ -337,6 +343,7 @@ interface PortletMeta {
 
 interface RaspberryPiStatsProps {
   initialData: SerializableSystemDetails | null;
+  initialHistoryData?: MetricsHistoryPayload | null;
   initialHealthData: HealthCheckSummary | null;
   initialActionsData: ActionsSummary | null;
   initialProfile?: UserProfileInfo;
@@ -412,6 +419,22 @@ function renderSubTabIcon(tab: ActiveTab, className = "w-4 h-4 shrink-0") {
   switch (tab) {
     case "telemetry":
       return renderGroupIcon("status", `${className} text-rose-500`);
+    case "trends":
+      return (
+        <svg
+          className={`${className} text-rose-500`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+          <polyline points="16 7 22 7 22 13" />
+        </svg>
+      );
     case "health":
       return (
         <svg
@@ -517,6 +540,7 @@ function renderSubTabIcon(tab: ActiveTab, className = "w-4 h-4 shrink-0") {
 
 export function RaspberryPiStats({
   initialData,
+  initialHistoryData = null,
   initialHealthData,
   initialActionsData,
   initialProfile = DEFAULT_USER_PROFILE,
@@ -607,6 +631,13 @@ export function RaspberryPiStats({
   const [data, setData] = useState<SerializableSystemDetails | null>(
     initialData
   );
+  const [historyData, setHistoryData] = useState<MetricsHistoryPayload | null>(
+    initialHistoryData
+  );
+  const [isHistoryPending, startHistoryTransition] = useTransition();
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [focusedTrendMetric, setFocusedTrendMetric] =
+    useState<HistoryMetricKey | null>(null);
   const [isPending, startTransition] = useTransition();
   const refreshInterval = useSyncExternalStore(
     telemetryIntervalStore.subscribe,
@@ -659,6 +690,9 @@ export function RaspberryPiStats({
     setDragOverPortletId(null);
     setActiveTab((prev) => (isToolsAdminTab(prev) ? "telemetry" : prev));
     setData(null);
+    setHistoryData(null);
+    setHistoryError(null);
+    setFocusedTrendMetric(null);
     setHealthData(null);
     setActionsData(null);
     setActiveExecutionResult(null);
@@ -719,6 +753,43 @@ export function RaspberryPiStats({
       );
     }
   }, [handleUnauthorizedSession]);
+
+  const fetchMetricsHistory = useCallback(async () => {
+    try {
+      const res = await fetch("/api/metrics-history", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (res.status === 401) {
+        handleUnauthorizedSession();
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      const freshHistory: MetricsHistoryPayload = await res.json();
+      startHistoryTransition(() => {
+        setHistoryData(freshHistory);
+        setHistoryError(null);
+      });
+    } catch (err) {
+      setHistoryError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load 24h telemetry history"
+      );
+    }
+  }, [handleUnauthorizedSession]);
+
+  const openMetricTrend = useCallback(
+    (metric: HistoryMetricKey) => {
+      setFocusedTrendMetric(metric);
+      selectTab("trends");
+    },
+    [selectTab]
+  );
+
+  const clearFocusedTrendMetric = useCallback(() => {
+    setFocusedTrendMetric(null);
+  }, []);
 
   const fetchHealthChecks = useCallback(async () => {
     try {
@@ -796,6 +867,9 @@ export function RaspberryPiStats({
           if (!initialData) {
             void fetchStats();
           }
+          if (!initialHistoryData) {
+            void fetchMetricsHistory();
+          }
           if (!initialHealthData) {
             void fetchHealthChecks();
           }
@@ -809,6 +883,9 @@ export function RaspberryPiStats({
           }
         } else {
           setData(null);
+          setHistoryData(null);
+          setHistoryError(null);
+          setFocusedTrendMetric(null);
           setHealthData(null);
           setActionsData(null);
           setActiveExecutionResult(null);
@@ -820,9 +897,11 @@ export function RaspberryPiStats({
       });
   }, [
     initialData,
+    initialHistoryData,
     initialHealthData,
     initialActionsData,
     fetchStats,
+    fetchMetricsHistory,
     fetchHealthChecks,
     fetchActions,
   ]);
@@ -850,6 +929,7 @@ export function RaspberryPiStats({
         setProfile(unlockedProfile);
         setLoginPasswordInput("");
         void fetchStats();
+        void fetchMetricsHistory();
         void fetchHealthChecks();
         if (
           unlockedProfile.role === "admin" &&
@@ -872,6 +952,7 @@ export function RaspberryPiStats({
       loginPasswordInput,
       loginTargetRole,
       fetchStats,
+      fetchMetricsHistory,
       fetchHealthChecks,
       fetchActions,
     ]
@@ -952,6 +1033,9 @@ export function RaspberryPiStats({
     setMobileHeaderExpanded(false);
     setActiveTab((prev) => (isToolsAdminTab(prev) ? "telemetry" : prev));
     setData(null);
+    setHistoryData(null);
+    setHistoryError(null);
+    setFocusedTrendMetric(null);
     setHealthData(null);
     setActionsData(null);
     setActiveExecutionResult(null);
@@ -1084,6 +1168,29 @@ export function RaspberryPiStats({
     };
   }, [profile.authenticated, refreshInterval, fetchStats]);
 
+  // Poll 24-hour telemetry history every 60 seconds while authenticated
+  useEffect(() => {
+    if (!profile.authenticated) return;
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const tick = async () => {
+      await fetchMetricsHistory();
+      if (!cancelled) {
+        timerId = setTimeout(tick, 60_000);
+      }
+    };
+
+    timerId = setTimeout(tick, 60_000);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
+    };
+  }, [profile.authenticated, fetchMetricsHistory]);
+
   // Poll application health checks at the selected healthRefreshInterval without overlapping requests
   useEffect(() => {
     if (!profile.authenticated || healthRefreshInterval <= 0) return;
@@ -1125,6 +1232,10 @@ export function RaspberryPiStats({
 
   const tempC = data?.cpuTemp ?? 0;
   const tempF = ((tempC * 9) / 5 + 32).toFixed(1);
+  const historyPoints = historyData?.points ?? [];
+  const fanHistoryHasRpm = historyPoints.some(
+    (pt) => pt.fanRpm !== null && pt.fanRpm > 0
+  );
 
   // Temperature status helper (compatible across light & dark modes)
   const getTempStatus = (temp: number) => {
@@ -1886,9 +1997,19 @@ export function RaspberryPiStats({
                   <span>85°C</span>
                 </div>
               </div>
+
+              <MetricSparkline
+                metricKey="soc-temp"
+                label="SoC Temp"
+                points={historyPoints}
+                valueSelector={(p) => p.tempC}
+                formatValue={(v) => `${v.toFixed(1)}°C`}
+                tone="rose"
+                onOpenTrends={openMetricTrend}
+              />
             </div>
 
-            <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
+            <div className="mt-4 pt-3.5 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
               <span>Source</span>
               <span className="font-mono text-zinc-700 dark:text-zinc-300">
                 vcgencmd
@@ -1958,9 +2079,27 @@ export function RaspberryPiStats({
                   <span>100% (Max)</span>
                 </div>
               </div>
+
+              <MetricSparkline
+                metricKey="cooler-fan"
+                label="Cooler Fan"
+                points={historyPoints}
+                valueSelector={(p) => (fanHistoryHasRpm ? p.fanRpm : p.fanPwm)}
+                formatValue={(v) =>
+                  fanHistoryHasRpm
+                    ? v >= 1000
+                      ? `${(v / 1000).toFixed(1)}k`
+                      : `${Math.round(v)}`
+                    : `${Math.round(v)}%`
+                }
+                tone="cyan"
+                yMin={0}
+                yMax={fanHistoryHasRpm ? undefined : 100}
+                onOpenTrends={openMetricTrend}
+              />
             </div>
 
-            <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
+            <div className="mt-4 pt-3.5 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
               <span>Sensor</span>
               <span className="font-mono text-zinc-700 dark:text-zinc-300">
                 {fan.source}
@@ -2025,9 +2164,21 @@ export function RaspberryPiStats({
                   <span>100%</span>
                 </div>
               </div>
+
+              <MetricSparkline
+                metricKey="cpu-usage"
+                label="CPU Usage"
+                points={historyPoints}
+                valueSelector={(p) => p.cpuPercent}
+                formatValue={(v) => `${v.toFixed(0)}%`}
+                tone="sky"
+                yMin={0}
+                yMax={100}
+                onOpenTrends={openMetricTrend}
+              />
             </div>
 
-            <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
+            <div className="mt-4 pt-3.5 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
               <span>Arch</span>
               <span className="font-mono text-zinc-700 dark:text-zinc-300">
                 {data?.systemInfo?.cpuModel} ({data?.systemInfo?.arch})
@@ -2086,9 +2237,21 @@ export function RaspberryPiStats({
                   <span>Free: {memoryUsage.free} GB</span>
                 </div>
               </div>
+
+              <MetricSparkline
+                metricKey="memory-usage"
+                label="Memory"
+                points={historyPoints}
+                valueSelector={(p) => p.memPercent}
+                formatValue={(v) => `${v.toFixed(0)}%`}
+                tone="violet"
+                yMin={0}
+                yMax={100}
+                onOpenTrends={openMetricTrend}
+              />
             </div>
 
-            <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
+            <div className="mt-4 pt-3.5 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
               <span>Available</span>
               <span className="font-mono text-emerald-700 dark:text-emerald-400 font-medium">
                 {memoryUsage.free.toFixed(2)} GB free
@@ -3281,21 +3444,26 @@ export function RaspberryPiStats({
   const mobileCanQuickRefresh =
     profile.authenticated &&
     (activeTab === "telemetry" ||
+      activeTab === "trends" ||
       activeTab === "health" ||
       (activeTab === "actions" && isAdmin));
 
   const mobileQuickRefreshPending =
     activeTab === "telemetry"
       ? isPending
-      : activeTab === "health"
-        ? isHealthPending
-        : activeTab === "actions"
-          ? isActionsPending
-          : false;
+      : activeTab === "trends"
+        ? isHistoryPending
+        : activeTab === "health"
+          ? isHealthPending
+          : activeTab === "actions"
+            ? isActionsPending
+            : false;
 
   const handleMobileQuickRefresh = () => {
     if (activeTab === "telemetry") {
       void fetchStats();
+    } else if (activeTab === "trends") {
+      void fetchMetricsHistory();
     } else if (activeTab === "health") {
       void fetchHealthChecks();
     } else if (activeTab === "actions" && isAdmin) {
@@ -4978,6 +5146,19 @@ export function RaspberryPiStats({
             </>
           )}
         </>
+      )}
+
+      {/* TAB 1B: 24-HOUR TELEMETRY TRENDS */}
+      {activeTab === "trends" && (
+        <TelemetryTrendsTab
+          historyData={historyData}
+          isPending={isHistoryPending}
+          error={historyError}
+          onRefresh={() => void fetchMetricsHistory()}
+          focusedMetric={focusedTrendMetric}
+          onClearFocusedMetric={clearFocusedTrendMetric}
+          onBackToTelemetry={() => selectTab("telemetry")}
+        />
       )}
 
       {/* TAB 2: APPLICATION HEALTH CHECKS */}
