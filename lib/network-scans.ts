@@ -10,6 +10,7 @@ const execFileAsync = promisify(execFile);
 
 export type LocalScanProfile = "quick" | "ports";
 export type LocalScannerEngine = "nmap" | "builtin";
+export type SecurityFindingSeverity = "high" | "medium" | "info";
 
 export type LocalNetworkInterfaceInfo = {
   interfaceName: string;
@@ -27,6 +28,7 @@ export type LocalNetworkInterfaceInfo = {
 export type LocalNetworkInfo = {
   hostname: string;
   scannerEngine: LocalScannerEngine;
+  mdnsAvailable: boolean;
   defaultInterface: string | null;
   interfaces: LocalNetworkInterfaceInfo[];
 };
@@ -35,6 +37,8 @@ export type LocalScanOpenPort = {
   port: number;
   protocol: "tcp" | "udp";
   service?: string;
+  product?: string;
+  version?: string;
 };
 
 export type LocalScanHost = {
@@ -42,6 +46,10 @@ export type LocalScanHost = {
   hostname?: string;
   mac?: string;
   vendor?: string;
+  isRandomizedMac?: boolean;
+  deviceModel?: string;
+  osGuess?: string;
+  mdnsServices?: string[];
   latencyMs?: number;
   isLocalHost?: boolean;
   isGateway?: boolean;
@@ -58,6 +66,7 @@ export type LocalNetworkScanReport = {
   wifiSsid?: string;
   profile: LocalScanProfile;
   scannerEngine: LocalScannerEngine;
+  mdnsUsed: boolean;
   durationMs: number;
   summary: {
     hostCount: number;
@@ -70,6 +79,38 @@ export type LocalNetworkScansResponse = {
   running: boolean;
   network: LocalNetworkInfo;
   history: LocalNetworkScanReport[];
+};
+
+export type LocalSecurityFinding = {
+  severity: SecurityFindingSeverity;
+  port?: number;
+  title: string;
+  detail: string;
+};
+
+export type LocalHostInspectReport = {
+  ip: string;
+  inspectedAt: string;
+  interfaceName: string;
+  scannerEngine: LocalScannerEngine;
+  durationMs: number;
+  hostname?: string;
+  mac?: string;
+  vendor?: string;
+  isRandomizedMac?: boolean;
+  deviceModel?: string;
+  osGuess?: string;
+  mdnsServices?: string[];
+  isLocalHost?: boolean;
+  isGateway?: boolean;
+  portsScanned: number;
+  openPorts: LocalScanOpenPort[];
+  findings: LocalSecurityFinding[];
+  riskSummary: {
+    high: number;
+    medium: number;
+    info: number;
+  };
 };
 
 export class NetworkScanBusyError extends Error {
@@ -88,15 +129,21 @@ export class NetworkScanValidationError extends Error {
 
 const MAX_HISTORY_ITEMS = 10;
 const DISCOVERY_TIMEOUT_MS = 45_000;
-const PORT_SCAN_TIMEOUT_MS = 90_000;
+const DEEP_SCAN_TIMEOUT_MS = 95_000;
+const INSPECT_TIMEOUT_MS = 35_000;
+const MDNS_TIMEOUT_MS = 3_500;
 const MAX_PORT_SCAN_HOSTS = 64;
 const MAX_REVERSE_DNS_HOSTS = 64;
-const REVERSE_DNS_TIMEOUT_MS = 800;
+const HOSTNAME_LOOKUP_TIMEOUT_MS = 900;
 
-const COMMON_PORTS: ReadonlyArray<{ port: number; service: string }> = [
+// 23 common LAN ports for Deep Scan mode
+const DEEP_SCAN_PORTS: ReadonlyArray<{ port: number; service: string }> = [
+  { port: 21, service: "ftp" },
   { port: 22, service: "ssh" },
+  { port: 23, service: "telnet" },
   { port: 53, service: "dns" },
   { port: 80, service: "http" },
+  { port: 111, service: "rpcbind" },
   { port: 139, service: "netbios-ssn" },
   { port: 443, service: "https" },
   { port: 445, service: "smb" },
@@ -115,6 +162,81 @@ const COMMON_PORTS: ReadonlyArray<{ port: number; service: string }> = [
   { port: 8443, service: "https-alt" },
   { port: 9000, service: "http-alt" },
 ];
+
+// 44 security-relevant TCP ports for Single-Host Inspect mode
+const INSPECT_PORTS: ReadonlyArray<{ port: number; service: string }> = [
+  { port: 21, service: "ftp" },
+  { port: 22, service: "ssh" },
+  { port: 23, service: "telnet" },
+  { port: 25, service: "smtp" },
+  { port: 53, service: "dns" },
+  { port: 80, service: "http" },
+  { port: 110, service: "pop3" },
+  { port: 111, service: "rpcbind" },
+  { port: 135, service: "msrpc" },
+  { port: 139, service: "netbios-ssn" },
+  { port: 143, service: "imap" },
+  { port: 443, service: "https" },
+  { port: 445, service: "smb" },
+  { port: 548, service: "afp" },
+  { port: 554, service: "rtsp" },
+  { port: 587, service: "submission" },
+  { port: 631, service: "ipp" },
+  { port: 873, service: "rsync" },
+  { port: 1433, service: "mssql" },
+  { port: 1883, service: "mqtt" },
+  { port: 2049, service: "nfs" },
+  { port: 2375, service: "docker" },
+  { port: 2376, service: "docker-tls" },
+  { port: 3000, service: "http-alt" },
+  { port: 3128, service: "http-proxy" },
+  { port: 3306, service: "mysql" },
+  { port: 3389, service: "rdp" },
+  { port: 4444, service: "krb524/backdoor" },
+  { port: 5000, service: "upnp/http" },
+  { port: 5432, service: "postgresql" },
+  { port: 5900, service: "vnc" },
+  { port: 6379, service: "redis" },
+  { port: 6443, service: "kubernetes-api" },
+  { port: 7000, service: "airplay/afs" },
+  { port: 8000, service: "http-alt" },
+  { port: 8080, service: "http-proxy" },
+  { port: 8081, service: "http-alt" },
+  { port: 8123, service: "home-assistant" },
+  { port: 8443, service: "https-alt" },
+  { port: 8883, service: "mqtt-tls" },
+  { port: 9000, service: "http-alt" },
+  { port: 9200, service: "elasticsearch" },
+  { port: 11211, service: "memcached" },
+  { port: 27017, service: "mongodb" },
+];
+
+const DEEP_PORTS_CSV = DEEP_SCAN_PORTS.map((p) => p.port).join(",");
+const INSPECT_PORTS_CSV = INSPECT_PORTS.map((p) => p.port).join(",");
+
+const MDNS_FRIENDLY_LABELS: Record<string, string> = {
+  "_http._tcp": "HTTP",
+  "_https._tcp": "HTTPS",
+  "_ssh._tcp": "SSH",
+  "_sftp-ssh._tcp": "SFTP",
+  "_smb._tcp": "SMB",
+  "_afpovertcp._tcp": "AFP",
+  "_airplay._tcp": "AirPlay",
+  "_raop._tcp": "AirPlay Audio",
+  "_googlecast._tcp": "Chromecast",
+  "_ipp._tcp": "Printer (IPP)",
+  "_ipps._tcp": "Printer (IPPS)",
+  "_printer._tcp": "Printer",
+  "_hap._tcp": "HomeKit",
+  "_home-assistant._tcp": "Home Assistant",
+  "_matter._tcp": "Matter",
+  "_rfb._tcp": "VNC",
+  "_companion-link._tcp": "Apple Companion",
+  "_spotify-connect._tcp": "Spotify",
+  "_workstation._tcp": "Workstation",
+  "_device-info._tcp": "Device Info",
+  "_esphomelib._tcp": "ESPHome",
+};
 
 const VIRTUAL_INTERFACE_PREFIXES = [
   "lo",
@@ -157,8 +279,11 @@ const SANITIZED_ENV_PREFIXES = ["NEXT_PRIVATE_", "__NEXT_", "npm_"];
 
 type NetworkScanState = {
   running: boolean;
+  inspectingIps: Set<string>;
   history: LocalNetworkScanReport[];
   nmapPath: string | null | undefined;
+  avahiPath: string | null | undefined;
+  getentPath: string | null | undefined;
   ouiMap: Map<string, string> | null | undefined;
 };
 
@@ -169,10 +294,17 @@ const globalForNetworkScans = globalThis as typeof globalThis & {
 const scanState: NetworkScanState =
   globalForNetworkScans.__rpiLocalNetworkScanState ?? {
     running: false,
+    inspectingIps: new Set<string>(),
     history: [],
     nmapPath: undefined,
+    avahiPath: undefined,
+    getentPath: undefined,
     ouiMap: undefined,
   };
+
+if (!scanState.inspectingIps) {
+  scanState.inspectingIps = new Set<string>();
+}
 
 globalForNetworkScans.__rpiLocalNetworkScanState = scanState;
 
@@ -246,11 +378,11 @@ function isPrivateLanIpv4(ip: string): boolean {
     return false;
   }
   const [a, b] = parts;
-  if (a === 10) return true; // 10.0.0.0/8
-  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
-  if (a === 192 && b === 168) return true; // 192.168.0.0/16
-  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (Tailscale/CGNAT)
-  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local)
+  if (a === 10) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
   return false;
 }
 
@@ -302,6 +434,17 @@ function normalizeMac(raw?: string): string | undefined {
   return cleaned;
 }
 
+/**
+ * Checks IEEE 802.3 locally administered bit (bit 1 of the first octet).
+ * Modern iOS, Android, macOS, and Windows devices set this bit for randomized Wi-Fi MACs.
+ */
+function isLocallyAdministeredMac(mac?: string): boolean {
+  if (!mac) return false;
+  const firstOctet = Number.parseInt(mac.slice(0, 2), 16);
+  if (!Number.isFinite(firstOctet)) return false;
+  return (firstOctet & 0x02) !== 0 && (firstOctet & 0x01) === 0;
+}
+
 function compareIpv4(a: string, b: string): number {
   const intA = ipv4ToInt(a);
   const intB = ipv4ToInt(b);
@@ -309,26 +452,50 @@ function compareIpv4(a: string, b: string): number {
   return a.localeCompare(b);
 }
 
-async function resolveNmapPath(): Promise<string | null> {
-  if (scanState.nmapPath !== undefined) {
-    return scanState.nmapPath;
-  }
-
-  for (const candidate of ["/usr/bin/nmap", "/usr/local/bin/nmap", "nmap"]) {
+async function resolveBinary(
+  candidates: readonly string[],
+  testArg: string
+): Promise<string | null> {
+  const env = buildSanitizedEnv();
+  for (const candidate of candidates) {
     try {
-      await execFileAsync(candidate, ["--version"], {
-        timeout: 3_000,
-        env: buildSanitizedEnv(),
+      await execFileAsync(candidate, [testArg], {
+        timeout: 2_500,
+        env,
       });
-      scanState.nmapPath = candidate;
       return candidate;
     } catch {
       // Try next candidate
     }
   }
-
-  scanState.nmapPath = null;
   return null;
+}
+
+async function resolveNmapPath(): Promise<string | null> {
+  if (scanState.nmapPath !== undefined) return scanState.nmapPath;
+  scanState.nmapPath = await resolveBinary(
+    ["/usr/bin/nmap", "/usr/local/bin/nmap", "nmap"],
+    "--version"
+  );
+  return scanState.nmapPath;
+}
+
+async function resolveAvahiPath(): Promise<string | null> {
+  if (scanState.avahiPath !== undefined) return scanState.avahiPath;
+  scanState.avahiPath = await resolveBinary(
+    ["/usr/bin/avahi-browse", "/usr/local/bin/avahi-browse", "avahi-browse"],
+    "--version"
+  );
+  return scanState.avahiPath;
+}
+
+async function resolveGetentPath(): Promise<string | null> {
+  if (scanState.getentPath !== undefined) return scanState.getentPath;
+  scanState.getentPath = await resolveBinary(
+    ["/usr/bin/getent", "getent"],
+    "--version"
+  );
+  return scanState.getentPath;
 }
 
 async function loadOuiMap(): Promise<Map<string, string>> {
@@ -415,8 +582,9 @@ async function detectWifiSsid(interfaceName: string): Promise<string | undefined
 }
 
 export async function detectLocalNetworkInfo(): Promise<LocalNetworkInfo> {
-  const [nmapPath, defaultRoute] = await Promise.all([
+  const [nmapPath, avahiPath, defaultRoute] = await Promise.all([
     resolveNmapPath(),
+    resolveAvahiPath(),
     detectDefaultRoute(),
   ]);
 
@@ -460,7 +628,6 @@ export async function detectLocalNetworkInfo(): Promise<LocalNetworkInfo> {
         wifiSsid,
         isDefault,
       });
-      // One IPv4 entry per interface is sufficient for LAN scanning
       break;
     }
   }
@@ -484,6 +651,7 @@ export async function detectLocalNetworkInfo(): Promise<LocalNetworkInfo> {
   return {
     hostname: os.hostname(),
     scannerEngine: nmapPath ? "nmap" : "builtin",
+    mdnsAvailable: Boolean(avahiPath),
     defaultInterface: candidates[0]?.interfaceName ?? null,
     interfaces: candidates,
   };
@@ -502,6 +670,60 @@ function getXmlAttr(tag: string, attrName: string): string | undefined {
   const re = new RegExp(`\\b${attrName}="([^"]*)"`);
   const match = tag.match(re);
   return match ? unescapeXml(match[1]) : undefined;
+}
+
+function inferOsFromCpeAndBanners(
+  cpes: string[],
+  ostypes: string[],
+  ports: LocalScanOpenPort[],
+  deviceModel?: string
+): string | undefined {
+  for (const osType of ostypes) {
+    const clean = osType.trim();
+    if (clean) return clean;
+  }
+
+  for (const cpe of cpes) {
+    const lower = cpe.toLowerCase();
+    if (lower.includes("cpe:/o:linux")) return "Linux";
+    if (lower.includes("cpe:/o:apple:mac_os") || lower.includes("darwin")) {
+      return "macOS";
+    }
+    if (lower.includes("cpe:/o:apple:iphone_os")) return "iOS";
+    if (lower.includes("cpe:/o:microsoft:windows")) return "Windows";
+    if (lower.includes("cpe:/o:freebsd")) return "FreeBSD";
+    if (lower.includes("cpe:/o:openbsd")) return "OpenBSD";
+  }
+
+  const bannerText = ports
+    .map((p) => `${p.product ?? ""} ${p.version ?? ""}`.toLowerCase())
+    .join(" ");
+
+  if (bannerText.includes("raspbian") || bannerText.includes("raspberry")) {
+    return "Raspberry Pi OS / Linux";
+  }
+  if (bannerText.includes("debian")) return "Debian Linux";
+  if (bannerText.includes("ubuntu")) return "Ubuntu Linux";
+  if (bannerText.includes("linux")) return "Linux";
+  if (bannerText.includes("microsoft") || bannerText.includes("windows")) {
+    return "Windows";
+  }
+  if (bannerText.includes("apple") || bannerText.includes("darwin")) {
+    return "macOS / Apple";
+  }
+
+  if (deviceModel) {
+    const lowerModel = deviceModel.toLowerCase();
+    if (lowerModel.startsWith("mac") || lowerModel.includes("imac")) {
+      return "macOS";
+    }
+    if (lowerModel.startsWith("iphone") || lowerModel.startsWith("ipad")) {
+      return "iOS / iPadOS";
+    }
+    if (lowerModel.startsWith("appletv")) return "tvOS";
+  }
+
+  return undefined;
 }
 
 function parseNmapXml(xml: string): LocalScanHost[] {
@@ -554,6 +776,14 @@ function parseNmapXml(xml: string): LocalScanHost[] {
     }
 
     const openPorts: LocalScanOpenPort[] = [];
+    const ostypes: string[] = [];
+    const cpes: string[] = [];
+
+    const cpeMatches = block.matchAll(/<cpe>([^<]+)<\/cpe>/g);
+    for (const m of cpeMatches) {
+      cpes.push(unescapeXml(m[1]));
+    }
+
     const portBlocks = block.match(/<port\b[\s\S]*?<\/port>/g) ?? [];
     for (const portBlock of portBlocks) {
       const openTag = portBlock.match(/<port\b[^>]*>/)?.[0] ?? "";
@@ -567,21 +797,33 @@ function parseNmapXml(xml: string): LocalScanHost[] {
 
       const serviceTag = portBlock.match(/<service\b[^>]*>/)?.[0];
       const service = serviceTag ? getXmlAttr(serviceTag, "name") : undefined;
+      const product = serviceTag
+        ? getXmlAttr(serviceTag, "product")
+        : undefined;
+      const version = serviceTag
+        ? getXmlAttr(serviceTag, "version")
+        : undefined;
+      const osType = serviceTag ? getXmlAttr(serviceTag, "ostype") : undefined;
+      if (osType) ostypes.push(osType);
 
       openPorts.push({
         port: portId,
         protocol,
         ...(service ? { service } : {}),
+        ...(product ? { product } : {}),
+        ...(version ? { version } : {}),
       });
     }
 
     openPorts.sort((a, b) => a.port - b.port);
+    const osGuess = inferOsFromCpeAndBanners(cpes, ostypes, openPorts);
 
     hosts.push({
       ip,
       ...(hostname ? { hostname } : {}),
       ...(mac ? { mac } : {}),
       ...(vendor ? { vendor } : {}),
+      ...(osGuess ? { osGuess } : {}),
       ...(latencyMs !== undefined ? { latencyMs } : {}),
       ...(openPorts.length > 0 ? { openPorts } : {}),
     });
@@ -590,12 +832,113 @@ function parseNmapXml(xml: string): LocalScanHost[] {
   return hosts;
 }
 
+type MdnsHostDiscovery = {
+  hostname?: string;
+  deviceModel?: string;
+  services: Set<string>;
+};
+
+function unescapeAvahiField(raw: string): string {
+  return raw.replace(/\\(\d{3})/g, (_, oct: string) =>
+    String.fromCharCode(Number.parseInt(oct, 10))
+  );
+}
+
+function formatMdnsServiceLabel(serviceType: string): string {
+  const lower = serviceType.trim().toLowerCase();
+  if (MDNS_FRIENDLY_LABELS[lower]) {
+    return MDNS_FRIENDLY_LABELS[lower];
+  }
+  return lower.replace(/^_/, "").replace(/\._(tcp|udp)$/, "");
+}
+
+function extractMdnsDeviceModel(txtField: string): string | undefined {
+  if (!txtField) return undefined;
+  const patterns = [
+    /"model=([^"]+)"/i,
+    /"am=([^"]+)"/i,
+    /"md=([^"]+)"/i,
+    /"ty=([^"]+)"/i,
+    /"product=([^"]+)"/i,
+  ];
+  for (const re of patterns) {
+    const match = txtField.match(re);
+    if (match?.[1]) {
+      const value = unescapeAvahiField(match[1]).trim();
+      if (value && value.length <= 64) {
+        return value;
+      }
+    }
+  }
+  return undefined;
+}
+
+async function discoverMdnsServices(
+  interfaceName: string
+): Promise<{ used: boolean; byIp: Map<string, MdnsHostDiscovery> }> {
+  const avahiPath = await resolveAvahiPath();
+  const byIp = new Map<string, MdnsHostDiscovery>();
+  if (!avahiPath) {
+    return { used: false, byIp };
+  }
+
+  try {
+    const { stdout } = await execFileAsync(
+      avahiPath,
+      ["-a", "-r", "-p", "-t", "-k"],
+      {
+        timeout: MDNS_TIMEOUT_MS,
+        maxBuffer: 2 * 1024 * 1024,
+        env: buildSanitizedEnv(),
+      }
+    );
+
+    for (const line of stdout.split(/\r?\n/)) {
+      if (!line.startsWith("=")) continue;
+      const parts = line.split(";");
+      if (parts.length < 9) continue;
+
+      const [, iface, proto, , serviceType, , rawHost, ip, , ...txtRest] =
+        parts;
+      if (proto !== "IPv4" || !net.isIPv4(ip)) continue;
+      if (iface && iface !== interfaceName) continue;
+
+      let entry = byIp.get(ip);
+      if (!entry) {
+        entry = { services: new Set<string>() };
+        byIp.set(ip, entry);
+      }
+
+      const cleanHost = unescapeAvahiField(rawHost || "").trim();
+      if (cleanHost && cleanHost !== ip && !entry.hostname) {
+        entry.hostname = cleanHost;
+      }
+
+      const label = formatMdnsServiceLabel(serviceType || "");
+      if (label && label !== "Device Info") {
+        entry.services.add(label);
+      }
+
+      if (!entry.deviceModel && txtRest.length > 0) {
+        const model = extractMdnsDeviceModel(txtRest.join(";"));
+        if (model) {
+          entry.deviceModel = model;
+        }
+      }
+    }
+
+    return { used: true, byIp };
+  } catch {
+    // avahi-daemon may not be running; gracefully fall back
+    return { used: false, byIp };
+  }
+}
+
 async function readNeighborTable(
   interfaceName: string
 ): Promise<Map<string, string>> {
   const macByIp = new Map<string, string>();
 
-  // 1. ip -4 neigh show dev <interfaceName>
   try {
     const { stdout } = await execFileAsync(
       "ip",
@@ -621,7 +964,6 @@ async function readNeighborTable(
     // Fallback to /proc/net/arp below
   }
 
-  // 2. /proc/net/arp complement
   try {
     const arpText = await fs.readFile("/proc/net/arp", "utf8");
     const lines = arpText.split(/\r?\n/).slice(1);
@@ -669,7 +1011,7 @@ async function discoverWithBuiltinPing(
   const ips = enumerateHostIps(scanCidr);
   const env = buildSanitizedEnv();
 
-  const probeResults = await runWithConcurrency(ips, 32, async (ip) => {
+  const probeResults = await runWithConcurrency(ips, 64, async (ip) => {
     try {
       const { stdout } = await execFileAsync(
         "ping",
@@ -697,7 +1039,11 @@ async function discoverWithBuiltinPing(
   return probeResults.filter((h): h is LocalScanHost => h !== null);
 }
 
-function probeTcpPort(ip: string, port: number, timeoutMs = 400): Promise<boolean> {
+function probeTcpPort(
+  ip: string,
+  port: number,
+  timeoutMs = 400
+): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = new net.Socket();
     let settled = false;
@@ -718,14 +1064,15 @@ function probeTcpPort(ip: string, port: number, timeoutMs = 400): Promise<boolea
 }
 
 async function scanPortsWithBuiltin(
-  hosts: LocalScanHost[]
+  hosts: LocalScanHost[],
+  portDefs: ReadonlyArray<{ port: number; service: string }>
 ): Promise<Map<string, LocalScanOpenPort[]>> {
   const portsByIp = new Map<string, LocalScanOpenPort[]>();
   const targets = hosts.slice(0, MAX_PORT_SCAN_HOSTS);
 
   await runWithConcurrency(targets, 8, async (host) => {
     const openPorts: LocalScanOpenPort[] = [];
-    await runWithConcurrency(COMMON_PORTS, 10, async (entry) => {
+    await runWithConcurrency(portDefs, 12, async (entry) => {
       const isOpen = await probeTcpPort(host.ip, entry.port, 400);
       if (isOpen) {
         openPorts.push({
@@ -744,12 +1091,36 @@ async function scanPortsWithBuiltin(
   return portsByIp;
 }
 
-async function reverseDnsWithTimeout(ip: string): Promise<string | undefined> {
+async function resolveHostname(
+  ip: string,
+  getentPath: string | null
+): Promise<string | undefined> {
+  // 1. Try Linux NSS (getent hosts) first — resolves /etc/hosts, mDNS (.local), and DNS
+  if (getentPath) {
+    try {
+      const { stdout } = await execFileAsync(getentPath, ["hosts", ip], {
+        timeout: HOSTNAME_LOOKUP_TIMEOUT_MS,
+        env: buildSanitizedEnv(),
+      });
+      const firstLine = stdout.split(/\r?\n/)[0]?.trim();
+      if (firstLine) {
+        const parts = firstLine.split(/\s+/);
+        const candidate = parts[1]?.trim().replace(/\.$/, "");
+        if (candidate && candidate !== ip) {
+          return candidate;
+        }
+      }
+    } catch {
+      // Fall back to Node reverse DNS
+    }
+  }
+
+  // 2. Reverse PTR DNS fallback
   try {
     const names = await Promise.race([
       dns.reverse(ip),
       new Promise<string[]>((_, reject) =>
-        setTimeout(() => reject(new Error("timeout")), REVERSE_DNS_TIMEOUT_MS)
+        setTimeout(() => reject(new Error("timeout")), HOSTNAME_LOOKUP_TIMEOUT_MS)
       ),
     ]);
     const name = names[0]?.trim().replace(/\.$/, "");
@@ -757,6 +1128,267 @@ async function reverseDnsWithTimeout(ip: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+function enrichHostMacAndVendor(
+  host: LocalScanHost,
+  neighborMap: Map<string, string>,
+  ouiMap: Map<string, string>
+): void {
+  if (!host.mac) {
+    const arpMac = neighborMap.get(host.ip);
+    if (arpMac) host.mac = arpMac;
+  }
+
+  if (host.mac) {
+    if (!host.vendor) {
+      const vendor = lookupVendor(host.mac, ouiMap);
+      if (vendor) host.vendor = vendor;
+    }
+    if (!host.vendor && isLocallyAdministeredMac(host.mac)) {
+      host.isRandomizedMac = true;
+      host.vendor = "Private / Randomized MAC";
+    }
+  }
+}
+
+function evaluateSecurityFindings(
+  openPorts: LocalScanOpenPort[]
+): LocalSecurityFinding[] {
+  const findings: LocalSecurityFinding[] = [];
+
+  for (const p of openPorts) {
+    const svc = [p.product, p.version].filter(Boolean).join(" ") || p.service;
+    const svcSuffix = svc ? ` (${svc})` : "";
+
+    switch (p.port) {
+      case 2375:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Unencrypted Docker Daemon API exposed",
+          detail: `Port 2375${svcSuffix} allows unauthenticated root-equivalent container control on the LAN. Bind to 127.0.0.1 or use TLS (2376).`,
+        });
+        break;
+      case 23:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Cleartext Telnet service open",
+          detail: `Port 23${svcSuffix} transmits credentials and sessions without encryption. Disable Telnet and use SSH instead.`,
+        });
+        break;
+      case 21:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Unencrypted FTP service open",
+          detail: `Port 21${svcSuffix} sends credentials in cleartext. Prefer SFTP/SSH if file transfer is needed.`,
+        });
+        break;
+      case 6379:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Redis database exposed on LAN",
+          detail: `Port 6379${svcSuffix} is often unauthenticated by default. Restrict binding to localhost or enforce ACL/password.`,
+        });
+        break;
+      case 11211:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Memcached exposed on LAN",
+          detail: `Port 11211${svcSuffix} has no built-in authentication by default. Bind to 127.0.0.1 unless strictly required.`,
+        });
+        break;
+      case 27017:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "MongoDB database exposed on LAN",
+          detail: `Port 27017${svcSuffix} is reachable across the local network. Verify authentication and firewall restrictions.`,
+        });
+        break;
+      case 9200:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Elasticsearch HTTP API exposed",
+          detail: `Port 9200${svcSuffix} can expose indexed data or cluster controls if security/auth is disabled.`,
+        });
+        break;
+      case 873:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Rsync daemon exposed on LAN",
+          detail: `Port 873${svcSuffix} may allow anonymous file access or writes if modules are misconfigured.`,
+        });
+        break;
+      case 4444:
+        findings.push({
+          severity: "high",
+          port: p.port,
+          title: "Unusual listener on port 4444",
+          detail: `Port 4444${svcSuffix} is commonly associated with debug shells or reverse-shell tools. Verify the owning process.`,
+        });
+        break;
+      case 445:
+      case 139:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "SMB / NetBIOS file sharing exposed",
+          detail: `Port ${p.port}${svcSuffix} exposes Windows/Samba file shares. Ensure SMBv1 is disabled and guest shares are restricted.`,
+        });
+        break;
+      case 3389:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "Remote Desktop (RDP) exposed",
+          detail: `Port 3389${svcSuffix} allows remote desktop login. Require Network Level Authentication (NLA) and strong passwords.`,
+        });
+        break;
+      case 5900:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "VNC remote screen sharing exposed",
+          detail: `Port 5900${svcSuffix} may use weak passwords or unencrypted sessions. Prefer tunneling VNC over SSH.`,
+        });
+        break;
+      case 1883:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "Unencrypted MQTT broker open",
+          detail: `Port 1883${svcSuffix} carries IoT traffic without TLS. Verify authentication or migrate to MQTTS (8883).`,
+        });
+        break;
+      case 3306:
+      case 5432:
+      case 1433:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: `Database port ${p.port} reachable on LAN`,
+          detail: `Database service${svcSuffix} is listening on the network interface. Bind to localhost if only local apps need access.`,
+        });
+        break;
+      case 2049:
+      case 111:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "NFS / RPC file service exposed",
+          detail: `Port ${p.port}${svcSuffix} exposes network filesystem exports. Verify IP allowlists and root_squash settings.`,
+        });
+        break;
+      case 554:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "RTSP media/camera stream port open",
+          detail: `Port 554${svcSuffix} is typically used by IP cameras. Confirm stream authentication is enabled.`,
+        });
+        break;
+      case 3128:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "HTTP Proxy service exposed",
+          detail: `Port 3128${svcSuffix} may allow unauthorized proxy relaying if access controls are missing.`,
+        });
+        break;
+      case 6443:
+        findings.push({
+          severity: "medium",
+          port: p.port,
+          title: "Kubernetes API server exposed",
+          detail: `Port 6443${svcSuffix} exposes cluster management endpoints. Ensure strict RBAC and client certificate auth.`,
+        });
+        break;
+      case 22:
+        findings.push({
+          severity: "info",
+          port: p.port,
+          title: "SSH remote administration active",
+          detail: `Port 22${svcSuffix} is open. Prefer key-based authentication and disable root password login.`,
+        });
+        break;
+      case 80:
+      case 3000:
+      case 5000:
+      case 8000:
+      case 8080:
+      case 8081:
+      case 8123:
+      case 9000:
+        findings.push({
+          severity: "info",
+          port: p.port,
+          title: `HTTP web service on port ${p.port}`,
+          detail: `Unencrypted web interface${svcSuffix} detected on the local network.`,
+        });
+        break;
+      case 443:
+      case 8443:
+        findings.push({
+          severity: "info",
+          port: p.port,
+          title: `HTTPS web service on port ${p.port}`,
+          detail: `TLS-encrypted web interface${svcSuffix} detected.`,
+        });
+        break;
+      case 53:
+        findings.push({
+          severity: "info",
+          port: p.port,
+          title: "Local DNS resolver active",
+          detail: `Port 53${svcSuffix} provides DNS services on the LAN.`,
+        });
+        break;
+      case 631:
+        findings.push({
+          severity: "info",
+          port: p.port,
+          title: "Network printer service (IPP/CUPS)",
+          detail: `Port 631${svcSuffix} advertises printing services.`,
+        });
+        break;
+      default:
+        findings.push({
+          severity: "info",
+          port: p.port,
+          title: `Open TCP port ${p.port}`,
+          detail: `Listening service${svcSuffix} detected during host inspection.`,
+        });
+        break;
+    }
+  }
+
+  const order: Record<SecurityFindingSeverity, number> = {
+    high: 0,
+    medium: 1,
+    info: 2,
+  };
+  findings.sort((a, b) => {
+    const sevDiff = order[a.severity] - order[b.severity];
+    if (sevDiff !== 0) return sevDiff;
+    return (a.port ?? 0) - (b.port ?? 0);
+  });
+
+  if (findings.length === 0) {
+    findings.push({
+      severity: "info",
+      title: "No open ports detected in scanned set",
+      detail: `None of the ${INSPECT_PORTS.length} checked common/security TCP ports responded as open on this device.`,
+    });
+  }
+
+  return findings;
 }
 
 export async function getLocalNetworkScansOverview(): Promise<LocalNetworkScansResponse> {
@@ -808,28 +1440,32 @@ export async function runLocalNetworkScan(options: {
   const startedAt = performance.now();
 
   try {
-    const nmapPath = await resolveNmapPath();
+    const [nmapPath, getentPath] = await Promise.all([
+      resolveNmapPath(),
+      resolveGetentPath(),
+    ]);
     const scannerEngine: LocalScannerEngine = nmapPath ? "nmap" : "builtin";
     const env = buildSanitizedEnv();
 
-    // 1. Discover live hosts on the Raspberry Pi's connected subnet
-    let discovered: LocalScanHost[] = [];
-    if (nmapPath) {
-      const { stdout } = await execFileAsync(
-        nmapPath,
-        ["-sn", "-T4", "-oX", "-", targetIface.scanCidr],
-        {
-          timeout: DISCOVERY_TIMEOUT_MS,
-          maxBuffer: 4 * 1024 * 1024,
-          env,
-        }
-      );
-      discovered = parseNmapXml(stdout);
-    } else {
-      discovered = await discoverWithBuiltinPing(targetIface.scanCidr);
-    }
+    // 1. Run host discovery + mDNS/DNS-SD discovery in parallel
+    const discoveryPromise: Promise<LocalScanHost[]> = nmapPath
+      ? execFileAsync(
+          nmapPath,
+          ["-sn", "-T4", "-oX", "-", targetIface.scanCidr],
+          {
+            timeout: DISCOVERY_TIMEOUT_MS,
+            maxBuffer: 4 * 1024 * 1024,
+            env,
+          }
+        ).then(({ stdout }) => parseNmapXml(stdout))
+      : discoverWithBuiltinPing(targetIface.scanCidr);
 
-    // 2. Merge with kernel neighbor table (MAC addresses) and local Raspberry Pi entry
+    const [discovered, mdnsResult] = await Promise.all([
+      discoveryPromise,
+      discoverMdnsServices(targetIface.interfaceName),
+    ]);
+
+    // 2. Read kernel neighbor table (MAC addresses) and OUI vendor database
     const [neighborMap, ouiMap] = await Promise.all([
       readNeighborTable(targetIface.interfaceName),
       loadOuiMap(),
@@ -840,7 +1476,7 @@ export async function runLocalNetworkScan(options: {
       hostByIp.set(host.ip, host);
     }
 
-    // Include reachable neighbors on the scanned subnet even if ICMP/TCP ping was firewalled
+    // Include reachable ARP/neighbor entries on the scanned subnet
     for (const [ip, mac] of neighborMap.entries()) {
       if (!isIpInCidr(ip, targetIface.scanCidr)) continue;
       const existing = hostByIp.get(ip);
@@ -849,6 +1485,22 @@ export async function runLocalNetworkScan(options: {
       } else {
         hostByIp.set(ip, { ip, mac });
       }
+    }
+
+    // Merge mDNS/DNS-SD discovered devices, hostnames, models, and services
+    for (const [ip, mdnsInfo] of mdnsResult.byIp.entries()) {
+      if (!isIpInCidr(ip, targetIface.scanCidr)) continue;
+      const host = hostByIp.get(ip) ?? { ip };
+      if (!host.hostname && mdnsInfo.hostname) {
+        host.hostname = mdnsInfo.hostname;
+      }
+      if (!host.deviceModel && mdnsInfo.deviceModel) {
+        host.deviceModel = mdnsInfo.deviceModel;
+      }
+      if (mdnsInfo.services.size > 0) {
+        host.mdnsServices = Array.from(mdnsInfo.services).sort();
+      }
+      hostByIp.set(ip, host);
     }
 
     // Always include this Raspberry Pi itself
@@ -860,22 +1512,18 @@ export async function runLocalNetworkScan(options: {
     if (!selfHost.mac && targetIface.mac) selfHost.mac = targetIface.mac;
     hostByIp.set(targetIface.localIp, selfHost);
 
-    // Enrich MAC, Vendor, and Gateway flag
+    // Enrich MAC, Vendor, Randomized MAC, and Gateway flag
     for (const host of hostByIp.values()) {
-      if (!host.mac) {
-        const arpMac = neighborMap.get(host.ip);
-        if (arpMac) host.mac = arpMac;
-      }
-      if (!host.vendor && host.mac) {
-        const vendor = lookupVendor(host.mac, ouiMap);
-        if (vendor) host.vendor = vendor;
-      }
+      enrichHostMacAndVendor(host, neighborMap, ouiMap);
       if (targetIface.gatewayIp && host.ip === targetIface.gatewayIp) {
         host.isGateway = true;
       }
+      if (!host.osGuess && host.deviceModel) {
+        host.osGuess = inferOsFromCpeAndBanners([], [], [], host.deviceModel);
+      }
     }
 
-    // 3. Optional port scan on discovered active hosts
+    // 3. Deep Scan: 23 common ports + light version detection (-sV --version-light)
     const sortedHosts = Array.from(hostByIp.values()).sort((a, b) =>
       compareIpv4(a.ip, b.ip)
     );
@@ -890,17 +1538,21 @@ export async function runLocalNetworkScan(options: {
             nmapPath,
             [
               "-sT",
-              "-Pn",
-              "--top-ports",
-              "25",
+              "-sV",
+              "--version-light",
+              "-p",
+              DEEP_PORTS_CSV,
               "-T4",
+              "-Pn",
+              "--host-timeout",
+              "8s",
               "--open",
               "-oX",
               "-",
               ...targetIps,
             ],
             {
-              timeout: PORT_SCAN_TIMEOUT_MS,
+              timeout: DEEP_SCAN_TIMEOUT_MS,
               maxBuffer: 8 * 1024 * 1024,
               env,
             }
@@ -915,12 +1567,18 @@ export async function runLocalNetworkScan(options: {
             if (!existing.hostname && ph.hostname) {
               existing.hostname = ph.hostname;
             }
+            if (!existing.osGuess && ph.osGuess) {
+              existing.osGuess = ph.osGuess;
+            }
           }
         } catch (err) {
-          console.error("[network-scans] nmap port scan failed:", err);
+          console.error("[network-scans] nmap deep scan failed:", err);
         }
       } else {
-        const portsByIp = await scanPortsWithBuiltin(sortedHosts);
+        const portsByIp = await scanPortsWithBuiltin(
+          sortedHosts,
+          DEEP_SCAN_PORTS
+        );
         for (const [ip, ports] of portsByIp.entries()) {
           const existing = hostByIp.get(ip);
           if (existing) {
@@ -930,12 +1588,12 @@ export async function runLocalNetworkScan(options: {
       }
     }
 
-    // 4. Reverse DNS enrichment for hosts without a resolved name
+    // 4. Resolve remaining hostnames via Linux NSS (getent hosts) + reverse DNS
     const unnamedHosts = sortedHosts
       .filter((h) => !h.hostname)
       .slice(0, MAX_REVERSE_DNS_HOSTS);
     await runWithConcurrency(unnamedHosts, 16, async (host) => {
-      const name = await reverseDnsWithTimeout(host.ip);
+      const name = await resolveHostname(host.ip, getentPath);
       if (name) {
         host.hostname = name;
       }
@@ -959,6 +1617,7 @@ export async function runLocalNetworkScan(options: {
       ...(targetIface.wifiSsid ? { wifiSsid: targetIface.wifiSsid } : {}),
       profile,
       scannerEngine,
+      mdnsUsed: mdnsResult.used,
       durationMs: Math.round(performance.now() - startedAt),
       summary: {
         hostCount: finalHosts.length,
@@ -979,5 +1638,165 @@ export async function runLocalNetworkScan(options: {
     };
   } finally {
     scanState.running = false;
+  }
+}
+
+export async function inspectLocalHost(options: {
+  ip: string;
+  interfaceName?: string;
+}): Promise<LocalHostInspectReport> {
+  const ip = options.ip.trim();
+  if (!net.isIPv4(ip) || !isPrivateLanIpv4(ip)) {
+    throw new NetworkScanValidationError(
+      "Target must be a valid private IPv4 address on this Raspberry Pi's local network."
+    );
+  }
+
+  const network = await detectLocalNetworkInfo();
+  if (network.interfaces.length === 0) {
+    throw new NetworkScanValidationError(
+      "No active local LAN network interface was detected on this Raspberry Pi."
+    );
+  }
+
+  const targetIface = options.interfaceName
+    ? network.interfaces.find(
+        (i) =>
+          i.interfaceName === options.interfaceName &&
+          isIpInCidr(ip, i.scanCidr)
+      )
+    : network.interfaces.find((i) => isIpInCidr(ip, i.scanCidr));
+
+  if (!targetIface) {
+    throw new NetworkScanValidationError(
+      "Target IP is not within this Raspberry Pi's active local subnet."
+    );
+  }
+
+  if (scanState.inspectingIps.has(ip)) {
+    throw new NetworkScanBusyError(
+      `Security inspection for ${ip} is already running.`
+    );
+  }
+
+  scanState.inspectingIps.add(ip);
+  const startedAt = performance.now();
+
+  try {
+    const [nmapPath, getentPath, neighborMap, ouiMap, mdnsResult] =
+      await Promise.all([
+        resolveNmapPath(),
+        resolveGetentPath(),
+        readNeighborTable(targetIface.interfaceName),
+        loadOuiMap(),
+        discoverMdnsServices(targetIface.interfaceName),
+      ]);
+
+    const scannerEngine: LocalScannerEngine = nmapPath ? "nmap" : "builtin";
+    const env = buildSanitizedEnv();
+
+    let openPorts: LocalScanOpenPort[] = [];
+    let hostname: string | undefined;
+    let mac: string | undefined;
+    let vendor: string | undefined;
+    let osGuess: string | undefined;
+
+    if (nmapPath) {
+      const { stdout } = await execFileAsync(
+        nmapPath,
+        [
+          "-sT",
+          "-sV",
+          "--version-light",
+          "-p",
+          INSPECT_PORTS_CSV,
+          "-T4",
+          "-Pn",
+          "--host-timeout",
+          "20s",
+          "--open",
+          "-oX",
+          "-",
+          ip,
+        ],
+        {
+          timeout: INSPECT_TIMEOUT_MS,
+          maxBuffer: 4 * 1024 * 1024,
+          env,
+        }
+      );
+      const parsed = parseNmapXml(stdout)[0];
+      if (parsed) {
+        openPorts = parsed.openPorts ?? [];
+        hostname = parsed.hostname;
+        mac = parsed.mac;
+        vendor = parsed.vendor;
+        osGuess = parsed.osGuess;
+      }
+    } else {
+      const builtIn = await scanPortsWithBuiltin([{ ip }], INSPECT_PORTS);
+      openPorts = builtIn.get(ip) ?? [];
+    }
+
+    const mdnsInfo = mdnsResult.byIp.get(ip);
+    const deviceModel = mdnsInfo?.deviceModel;
+    const mdnsServices =
+      mdnsInfo && mdnsInfo.services.size > 0
+        ? Array.from(mdnsInfo.services).sort()
+        : undefined;
+
+    if (!hostname && mdnsInfo?.hostname) {
+      hostname = mdnsInfo.hostname;
+    }
+    if (!hostname) {
+      hostname = await resolveHostname(ip, getentPath);
+    }
+
+    const isLocalHost = ip === targetIface.localIp;
+    const isGateway = Boolean(
+      targetIface.gatewayIp && ip === targetIface.gatewayIp
+    );
+
+    const tempHost: LocalScanHost = {
+      ip,
+      hostname: hostname ?? (isLocalHost ? network.hostname : undefined),
+      mac: mac ?? (isLocalHost ? targetIface.mac : undefined),
+      vendor,
+    };
+    enrichHostMacAndVendor(tempHost, neighborMap, ouiMap);
+
+    if (!osGuess) {
+      osGuess = inferOsFromCpeAndBanners([], [], openPorts, deviceModel);
+    }
+
+    const findings = evaluateSecurityFindings(openPorts);
+    const riskSummary = {
+      high: findings.filter((f) => f.severity === "high").length,
+      medium: findings.filter((f) => f.severity === "medium").length,
+      info: findings.filter((f) => f.severity === "info").length,
+    };
+
+    return {
+      ip,
+      inspectedAt: new Date().toISOString(),
+      interfaceName: targetIface.interfaceName,
+      scannerEngine,
+      durationMs: Math.round(performance.now() - startedAt),
+      ...(tempHost.hostname ? { hostname: tempHost.hostname } : {}),
+      ...(tempHost.mac ? { mac: tempHost.mac } : {}),
+      ...(tempHost.vendor ? { vendor: tempHost.vendor } : {}),
+      ...(tempHost.isRandomizedMac ? { isRandomizedMac: true } : {}),
+      ...(deviceModel ? { deviceModel } : {}),
+      ...(osGuess ? { osGuess } : {}),
+      ...(mdnsServices ? { mdnsServices } : {}),
+      ...(isLocalHost ? { isLocalHost: true } : {}),
+      ...(isGateway ? { isGateway: true } : {}),
+      portsScanned: INSPECT_PORTS.length,
+      openPorts,
+      findings,
+      riskSummary,
+    };
+  } finally {
+    scanState.inspectingIps.delete(ip);
   }
 }
