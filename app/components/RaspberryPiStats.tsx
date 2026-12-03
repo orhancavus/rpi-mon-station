@@ -6035,7 +6035,7 @@ export function RaspberryPiStats({
         />
       )}
 
-      {/* TAB 5: REMOTE NETWORK SCANS (ADMIN ONLY) */}
+      {/* TAB 5: LOCAL NETWORK SCANS (ADMIN ONLY) */}
       {activeTab === "network-scans" && isAdmin && (
         <NetworkScansTab onUnauthorized={handleUnauthorizedSession} />
       )}

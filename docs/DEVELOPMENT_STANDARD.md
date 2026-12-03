@@ -8,7 +8,7 @@ Bu doküman, `rpi_stat` kod tabanında yeni özellik geliştirme, API tasarımı
 
 - **Framework:** Next.js 16 (`App Router`, `Turbopack`, `cacheComponents: true`, `partialPrefetching: true`)
 - **UI & Dil:** React 19, TypeScript 5 (`strict`), Tailwind CSS v4 (`@tailwindcss/turbopack`)
-- **Middleware / Proxy:** `proxy.ts` (Next.js 16 sözleşmesine uygun request logging, güvenlik başlıkları, CSRF ve agent API koruması)
+- **Middleware / Proxy:** `proxy.ts` (Next.js 16 sözleşmesine uygun request logging, güvenlik başlıkları ve CSRF koruması)
 - **Versiyon Kaynağı:** Tek doğruluk kaynağı `package.json` → `lib/version.ts` (`APP_VERSION`)
 
 > **Önemli Next.js 16 Kuralı:** Yeni bir Next.js API'si, metadata/viewport veya route handler yazmadan önce ilgili kılavuz `node_modules/next/dist/docs/` altından doğrulanır; deprecated API kullanılmaz.
@@ -30,7 +30,7 @@ rpi_stat/
 │   └── page.tsx             # Server Component giriş noktası (Suspense + initial data)
 ├── lib/                     # Yalnızca sunucu tarafı iş mantığı, sistem/dosya/güvenlik modülleri
 ├── config/                  # Runtime konfigürasyonları (gerçek dosyalar .gitignore'da, *.example.json repoda)
-├── scripts/                 # CLI/operasyon araçları (hash-password, bump-version, security-check, agent)
+├── scripts/                 # CLI/operasyon araçları (hash-password, bump-version, security-check)
 └── docs/                    # Tasarım, geliştirme, test, deployment ve operasyon standartları
 ```
 

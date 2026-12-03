@@ -16,7 +16,6 @@
     "start:prod": "./start-prod.sh",
     "lint": "eslint",
     "hash-password": "node scripts/hash-password.mjs",
-    "generate-agent-token": "node scripts/generate-agent-token.mjs",
     "version:patch": "npm version patch",
     "version:minor": "npm version minor",
     "version:major": "npm version major"

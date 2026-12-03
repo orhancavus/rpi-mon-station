@@ -38,58 +38,6 @@ export function proxy(request: NextRequest) {
     `[${timestamp}] ${request.method} ${pathname}${request.nextUrl.search} | Host: ${host} | IP: ${ip} | Referer: ${referer} | UA: ${userAgent}`
   );
 
-  const isAgentApi =
-    pathname === "/api/network-scans/agent" ||
-    pathname.startsWith("/api/network-scans/agent/");
-
-  if (isAgentApi) {
-    // Machine-to-machine Bearer-only endpoints: never rely on cookies,
-    // still block cross-site browser Fetch Metadata and require JSON on mutations.
-    const secFetchSite = request.headers
-      .get("sec-fetch-site")
-      ?.trim()
-      .toLowerCase();
-    if (secFetchSite && secFetchSite !== "same-origin") {
-      return withSecurityHeaders(
-        NextResponse.json(
-          { error: "Forbidden: Cross-site browser requests are not allowed on agent endpoints." },
-          { status: 403, headers: NO_STORE_HEADERS }
-        ),
-        request
-      );
-    }
-
-    const authHeader = request.headers.get("authorization") ?? "";
-    if (!/^\s*Bearer\s+\S+/i.test(authHeader)) {
-      return withSecurityHeaders(
-        NextResponse.json(
-          { error: "Authorization: Bearer token required." },
-          { status: 401, headers: NO_STORE_HEADERS }
-        ),
-        request
-      );
-    }
-
-    if (isMutatingMethod(request.method)) {
-      const contentType = request.headers.get("content-type") ?? "";
-      const mediaType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-      if (mediaType !== "application/json") {
-        return withSecurityHeaders(
-          NextResponse.json(
-            {
-              error:
-                "Unsupported Media Type: Content-Type must be application/json.",
-            },
-            { status: 415, headers: NO_STORE_HEADERS }
-          ),
-          request
-        );
-      }
-    }
-
-    return withSecurityHeaders(NextResponse.next(), request);
-  }
-
   if (pathname.startsWith("/api/") && isMutatingMethod(request.method)) {
     const csrf = validateCsrfRequest(request, {
       requireJsonContentType: request.method.toUpperCase() !== "DELETE",

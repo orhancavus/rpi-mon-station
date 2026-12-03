@@ -87,7 +87,7 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
     group: "tools",
     label: "Network Scans",
     shortLabel: "Network Scans",
-    description: "Inspect remote LAN scan reports and discovered devices",
+    description: "Scan active devices and open ports on the Raspberry Pi's local network",
     requiresAdmin: true,
   },
   {
