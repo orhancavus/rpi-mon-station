@@ -4,9 +4,9 @@ A modern, lightweight, real-time system monitoring dashboard built for the **Ras
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/rpi-mon-station-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="public/rpi-mon-station-light.png" />
-    <img alt="rpi-mon-station — Raspberry Pi System Monitor Dashboard" src="public/rpi-mon-station-dark.png" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="public/rpi-mon-station-dark-main.png" />
+    <source media="(prefers-color-scheme: light)" srcset="public/rpi-mon-station-light-main.png" />
+    <img alt="rpi-mon-station — Raspberry Pi System Monitor Dashboard" src="public/rpi-mon-station-dark-main.png" width="100%" />
   </picture>
 </p>
 
