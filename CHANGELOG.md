@@ -4,6 +4,17 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.19.1] - 2026-12-03
+
+### Changed
+- **Updated README Hero Previews & Rounded Screenshot Assets**:
+  - Added updated Dark and Light main dashboard screenshots (`public/rpi-mon-station-dark-main.png`, `public/rpi-mon-station-light-main.png`) showcasing the 24-hour inline KPI sparklines and `24h Trends` sub-tab, and updated the theme-aware `<picture>` hero preview in `README.md`.
+  - Applied consistent `48px` transparent rounded corners across all README preview images (`public/rpi-mon-station-dark-main.png`, `public/rpi-mon-station-light-main.png`, `public/rpi-mon-station-dark.png`, `public/rpi-mon-station-light.png`).
+
+### Removed
+- **Legacy Screenshot Asset**:
+  - Removed the unused legacy `public/rpi_system_monitor.png` screenshot.
+
 ## [1.19.0] - 2026-12-03
 
 ### Added
