@@ -4,6 +4,15 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.19.0] - 2026-12-03
+
+### Added
+- **24-Hour Telemetry Trends & Inline KPI Sparklines (`Status → 24h Trends`)**:
+  - Added a lightweight server-side 24-hour metrics collector (`lib/metrics-history.ts`, started automatically via Next.js 16 `instrumentation.ts`) sampling **SoC Temp**, **Cooler Fan**, **CPU Usage** (true interval `os.cpus()` tick delta), and **Memory** every 60 seconds (up to 1,440 rolling points) with SD-card-friendly atomic persistence to `data/metrics-history.json` (flushed every 5 minutes and on graceful shutdown).
+  - Added authenticated `GET /api/metrics-history` endpoint (`app/api/metrics-history/route.ts`) supporting optional `?range=1h|6h|12h|24h` filtering with `NO_STORE_HEADERS` and SSR preloading in `app/page.tsx`.
+  - Embedded compact pure-SVG 24h area sparklines (`app/components/MetricSparkline.tsx`) inside the **SoC Temp**, **Cooler Fan**, **CPU Usage**, and **Memory** KPI portlets with `Min – Max` summaries and click-to-focus navigation into `24h Trends`.
+  - Added a dedicated `Status → 24h Trends` sub-page (`app/components/TelemetryTrendsTab.tsx`, registered in `app/components/navigation.ts`) with `1h / 6h / 12h / 24h` range switching, pointer/touch scrub inspection, `MIN / AVG / MAX` summary cards, Light & Dark theme support, and honest offline-gap rendering (`lib/metrics-history-shared.ts`).
+
 ## [1.18.0] - 2026-12-03
 
 ### Added
