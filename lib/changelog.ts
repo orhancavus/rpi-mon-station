@@ -36,6 +36,24 @@ function getGitShortCommitHash(): string | null {
   if (cachedCommitHash !== undefined) {
     return cachedCommitHash;
   }
+
+  const envCommit = process.env.RPI_STAT_COMMIT_HASH?.trim();
+  if (envCommit && /^[0-9a-fA-F]{7,40}$/.test(envCommit)) {
+    cachedCommitHash = envCommit.slice(0, 8);
+    return cachedCommitHash;
+  }
+
+  try {
+    const releaseCommitPath = path.join(process.cwd(), ".release-commit");
+    const fileCommit = fs.readFileSync(releaseCommitPath, "utf8").trim();
+    if (fileCommit && /^[0-9a-fA-F]{7,40}$/.test(fileCommit)) {
+      cachedCommitHash = fileCommit.slice(0, 8);
+      return cachedCommitHash;
+    }
+  } catch {
+    // No .release-commit marker; fall back to git
+  }
+
   try {
     const out = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
       cwd: process.cwd(),

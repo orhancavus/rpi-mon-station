@@ -4,22 +4,41 @@ set -Eeuo pipefail
 # Safe production deployment wrapper for rpi_stat.
 #
 # Modes:
-#   1) Current workspace mode (default):
-#      Runs tsc + eslint (unless --skip-checks), restarts via ./restart-tunnel.sh,
-#      and verifies live HTML (HTTP 200) + referenced CSS chunk (HTTP 200, text/css).
+#   1) Release-directory mode (auto-selected when /opt/rpi_stat/current exists,
+#      or explicitly via --prod-dir <dir>):
+#      Exports the requested git ref into <prod-dir>/releases/<ts>-<sha>,
+#      writes .release-commit, runs npm ci + next build while live production
+#      continues serving, atomically flips <prod-dir>/current, restarts the
+#      systemd service (< 1s restart), verifies HTML (HTTP 200) + CSS chunk
+#      (HTTP 200, text/css), and automatically rolls back on failure.
 #
-#   2) Release-directory mode (--prod-dir <dir>):
-#      Builds the requested git ref into <prod-dir>/releases/<ts>-<sha> while the
-#      currently running service stays up, atomically flips <prod-dir>/current,
-#      restarts the systemd service, verifies HTML + CSS, and automatically rolls
-#      back to the previous release on failure.
+#   2) Rollback mode (--rollback):
+#      Instantly switches <prod-dir>/current back to the previous release,
+#      restarts the systemd service, and verifies HTML + CSS.
+#
+#   3) Legacy in-place mode (--in-place, or default when /opt/rpi_stat/current
+#      is not yet set up):
+#      Runs tsc + eslint (unless --skip-checks), restarts via ./restart-tunnel.sh,
+#      and verifies live HTML + CSS.
+
+export NVM_DIR="${HOME}/.nvm"
+if [[ -s "${NVM_DIR}/nvm.sh" ]]; then
+  # shellcheck disable=SC1091
+  . "${NVM_DIR}/nvm.sh"
+fi
 
 SCRIPT_DIR="$(cd -P "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 REPO_ROOT="$(cd -P "${SCRIPT_DIR}/.." && pwd)"
 
+DEFAULT_PROD_DIR="/opt/rpi_stat"
+STATE_ENV_FILE="/var/lib/rpi_stat/.env"
+
 PROD_DIR=""
+IN_PLACE=false
+ROLLBACK=false
+NO_RESTART=false
 GIT_REF="HEAD"
-SERVICE="${SERVICE:-rpi-stat-tunnel}"
+SERVICE="${SERVICE:-}"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-3000}"
 PUBLIC_URL="${PUBLIC_URL:-}"
@@ -34,12 +53,15 @@ Usage: scripts/deploy-prod.sh [OPTIONS]
 
 Options:
   --prod-dir <dir>     Deploy into an isolated release directory (<dir>/releases + current symlink)
-  --ref <git-ref>      Git ref to export in --prod-dir mode (default: HEAD)
-  --service <name>     systemd service name to restart (default: rpi-stat-tunnel)
+  --in-place           Force legacy single-directory deploy via ./restart-tunnel.sh
+  --rollback           Roll back <prod-dir>/current to the previous release and restart
+  --no-restart         Build release and update current symlink without restarting systemd (for initial cutover)
+  --ref <git-ref>      Git ref to export in release-directory mode (default: HEAD)
+  --service <name>     systemd service name (default: rpi-stat in release mode, rpi-stat-tunnel in-place)
   --host <host>        Local host for verification (default: 127.0.0.1)
   --port <port>        Local port for verification (default: 3000)
   --public-url <url>   Optional public HTTPS URL to verify alongside local endpoint
-  --keep <N>           Number of historical releases to keep in --prod-dir mode (default: 3)
+  --keep <N>           Number of historical releases to keep (default: 3)
   --skip-checks        Skip npx tsc --noEmit and npm run lint pre-checks
   --dry-run            Print planned steps without modifying files or restarting services
   -h, --help           Show this help message
@@ -61,6 +83,18 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--prod-dir requires a path."
       PROD_DIR="$2"
       shift 2
+      ;;
+    --in-place)
+      IN_PLACE=true
+      shift
+      ;;
+    --rollback)
+      ROLLBACK=true
+      shift
+      ;;
+    --no-restart)
+      NO_RESTART=true
+      shift
       ;;
     --ref)
       [[ $# -ge 2 ]] || die "--ref requires a git ref."
@@ -109,6 +143,21 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+# Auto-detect separated production directory when /opt/rpi_stat/current exists
+if [[ "$IN_PLACE" == false && -z "$PROD_DIR" ]]; then
+  if [[ "$ROLLBACK" == true || -L "${DEFAULT_PROD_DIR}/current" ]]; then
+    PROD_DIR="$DEFAULT_PROD_DIR"
+  fi
+fi
+
+if [[ -z "$SERVICE" ]]; then
+  if [[ -n "$PROD_DIR" ]]; then
+    SERVICE="rpi-stat"
+  else
+    SERVICE="rpi-stat-tunnel"
+  fi
+fi
 
 read_public_url_from_env() {
   local env_file="$1"
@@ -200,6 +249,45 @@ run_prechecks() {
   )
 }
 
+rollback_release_dir() {
+  [[ -n "$PROD_DIR" ]] || die "--rollback requires a release directory (e.g. /opt/rpi_stat)."
+  local releases_root="${PROD_DIR}/releases"
+  local current_link="${PROD_DIR}/current"
+  [[ -d "$releases_root" ]] || die "Releases directory not found: ${releases_root}"
+
+  local current_target=""
+  if [[ -L "$current_link" ]]; then
+    current_target="$(readlink -f "$current_link" || true)"
+  fi
+
+  local candidate=""
+  local dir
+  while IFS= read -r dir; do
+    dir="${dir%/}"
+    if [[ -n "$dir" && "$dir" != "$current_target" && -f "${dir}/.next/BUILD_ID" ]]; then
+      candidate="$dir"
+      break
+    fi
+  done < <(ls -1dt "${releases_root}"/*/ 2>/dev/null || true)
+
+  [[ -n "$candidate" ]] || die "No previous release with a valid .next/BUILD_ID found under ${releases_root}."
+
+  read_public_url_from_env "$STATE_ENV_FILE"
+  info "Rolling back ${current_link} -> ${candidate} (service: ${SERVICE})..."
+  if [[ "$DRY_RUN" == true ]]; then
+    echo "[dry-run] ln -sfn ${candidate} ${current_link}"
+    echo "[dry-run] sudo systemctl restart ${SERVICE}"
+    echo "[dry-run] Verify HTML + CSS on http://${HOST}:${PORT}/"
+    return 0
+  fi
+
+  ln -sfn "$candidate" "$current_link"
+  sudo systemctl restart "$SERVICE"
+  wait_for_port || die "Service ${SERVICE} did not become ready on ${HOST}:${PORT} after rollback."
+  verify_live_deployment
+  info "Rollback complete -> ${candidate}"
+}
+
 deploy_in_place() {
   read_public_url_from_env "${REPO_ROOT}/.env"
   run_prechecks
@@ -222,7 +310,7 @@ deploy_in_place() {
 }
 
 deploy_release_dir() {
-  local resolved_sha short_sha release_name release_dir releases_root current_link prev_target shared_env
+  local resolved_sha short_sha release_name release_dir releases_root current_link prev_target
   resolved_sha="$(git -C "$REPO_ROOT" rev-parse --verify "${GIT_REF}^{commit}")" \
     || die "Invalid git ref: ${GIT_REF}"
   short_sha="${resolved_sha:0:8}"
@@ -230,32 +318,32 @@ deploy_release_dir() {
   releases_root="${PROD_DIR}/releases"
   release_dir="${releases_root}/${release_name}"
   current_link="${PROD_DIR}/current"
-  shared_env="${PROD_DIR}/shared/.env"
 
-  read_public_url_from_env "$shared_env"
+  read_public_url_from_env "$STATE_ENV_FILE"
   read_public_url_from_env "${REPO_ROOT}/.env"
   run_prechecks
 
-  info "Release-directory deploy -> ${release_dir} (ref: ${GIT_REF} / ${short_sha})"
+  info "Release-directory deploy -> ${release_dir} (ref: ${GIT_REF} / ${short_sha}, service: ${SERVICE})"
   if [[ "$DRY_RUN" == true ]]; then
     echo "[dry-run] mkdir -p ${release_dir}"
     echo "[dry-run] git -C ${REPO_ROOT} archive ${resolved_sha} | tar -x -C ${release_dir}"
-    echo "[dry-run] Symlink ${shared_env} -> ${release_dir}/.env (if present)"
+    echo "[dry-run] Write ${short_sha} -> ${release_dir}/.release-commit"
     echo "[dry-run] (cd ${release_dir} && npm ci && NODE_ENV=production CI=1 npm run build </dev/null)"
     echo "[dry-run] Verify ${release_dir}/.next/BUILD_ID"
     echo "[dry-run] Atomic swap: ln -sfn ${release_dir} ${current_link}"
-    echo "[dry-run] sudo systemctl restart ${SERVICE}"
-    echo "[dry-run] Verify HTML + CSS (rollback symlink to previous release on failure)"
+    if [[ "$NO_RESTART" == true ]]; then
+      echo "[dry-run] Skipping service restart (--no-restart)"
+    else
+      echo "[dry-run] sudo systemctl restart ${SERVICE}"
+      echo "[dry-run] Verify HTML + CSS (rollback symlink to previous release on failure)"
+    fi
     echo "[dry-run] Prune old releases under ${releases_root} (keep ${KEEP_RELEASES})"
     return 0
   fi
 
   mkdir -p "$release_dir"
   git -C "$REPO_ROOT" archive "$resolved_sha" | tar -x -C "$release_dir"
-
-  if [[ -f "$shared_env" ]]; then
-    ln -sfn "$shared_env" "${release_dir}/.env"
-  fi
+  printf '%s\n' "$short_sha" > "${release_dir}/.release-commit"
 
   info "Installing dependencies and building in staging release (live prod stays up)..."
   (
@@ -273,8 +361,15 @@ deploy_release_dir() {
     prev_target="$(readlink -f "$current_link" || true)"
   fi
 
-  info "Switching ${current_link} -> ${release_dir} and restarting ${SERVICE}..."
+  info "Switching ${current_link} -> ${release_dir}..."
   ln -sfn "$release_dir" "$current_link"
+
+  if [[ "$NO_RESTART" == true ]]; then
+    info "Release ${release_name} built and linked (--no-restart specified)."
+    return 0
+  fi
+
+  info "Restarting ${SERVICE}..."
   sudo systemctl restart "$SERVICE"
 
   if ! wait_for_port || ! verify_live_deployment; then
@@ -301,7 +396,9 @@ deploy_release_dir() {
   info "Release ${release_name} deployed and verified."
 }
 
-if [[ -n "$PROD_DIR" ]]; then
+if [[ "$ROLLBACK" == true ]]; then
+  rollback_release_dir
+elif [[ -n "$PROD_DIR" ]]; then
   deploy_release_dir
 else
   deploy_in_place

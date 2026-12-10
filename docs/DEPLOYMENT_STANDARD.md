@@ -6,9 +6,13 @@ Bu doküman, `rpi_stat` için versiyon artışı, Git sürümleme, canlı servis
 
 ## 1. Canlı Çalışma Mimarisi
 
-- **Sistem Servisi:** `rpi-stat-tunnel.service` (ayrıntılar için [STARTUP_SERVICE.md](STARTUP_SERVICE.md))
-- **Başlatma Zinciri:** `systemd` → `run_with_tunel.sh` → `start-prod.sh` (temiz `.next` build + `next start -H 127.0.0.1 -p 3000`) + Cloudflare Tunnel (`cloudflared.service`)
-- **Ağ Güvenliği:** Uygulama varsayılan olarak yalnızca loopback (`127.0.0.1:3000`) üzerinde dinler; dış erişim Cloudflare Tunnel (+ önerilen Cloudflare Access) üzerinden sağlanır.
+- **Sistem Servisi:** `rpi-stat.service` (ayrıntılar için [STARTUP_SERVICE.md](STARTUP_SERVICE.md))
+- **Fiziksel Ayrım:**
+  - **Geliştirme (Dev):** Git çalışma deposu (`npm run dev:isolated`, port `3001`, `.next-dev/`, `.dev-data/`, `.dev-config/`).
+  - **Canlı Kod (Prod):** `/opt/rpi_stat/releases/<ts>-<sha>` + `/opt/rpi_stat/current` symlink'i.
+  - **Canlı Kalıcı Veri:** `/var/lib/rpi_stat/` (`.env`, `config/*.json`, `data/metrics-history.json`, `data/security-reports/`).
+- **Başlatma Zinciri:** `systemd` (`rpi-stat.service`) → `/opt/rpi_stat/current/scripts/start-service.sh` (hazır `.next` ile < 1 sn `next start -H 127.0.0.1 -p 3000`) + bağımsız Cloudflare Tunnel (`cloudflared.service`).
+- **Ağ Güvenliği:** Uygulama varsayılan olarak yalnızca loopback (`127.0.0.1:3000`) üzerinde dinler; dış erişim `cloudflared.service` (+ önerilen Cloudflare Access) üzerinden sağlanır.
 
 ---
 
@@ -50,18 +54,18 @@ git push origin main --tags
 ```
 
 ### Adım 5 — Canlı Ortama Alma (Deploy)
-Canlı servis tek komutla ön-kontroller, temiz derleme, yeniden başlatma ve otomatik HTML+CSS doğrulaması ile alınır:
+Canlı servis tek komutla ön-kontroller, canlı ayaktayken izole release derlemesi, atomik symlink geçişi, < 1 sn restart ve otomatik HTML+CSS doğrulaması ile alınır:
 ```bash
-# Mevcut tek dizinli kurulum (tsc + lint + restart-tunnel.sh + otomatik HTML/CSS doğrulama):
+# Standart deploy (/opt/rpi_stat/current mevcutsa otomatik release-directory + rpi-stat modunu seçer):
 ./scripts/deploy-prod.sh
 
 # Önizleme (değişiklik yapmadan planı göster):
 ./scripts/deploy-prod.sh --dry-run
 
-# İzole release dizini modu (2. aşama /opt/rpi_stat gibi ayrı prod dizini için sıfıra yakın kesinti):
-./scripts/deploy-prod.sh --prod-dir /opt/rpi_stat --ref main --service rpi-stat
+# Tek komutla bir önceki release'e anında geri alma:
+./scripts/deploy-prod.sh --rollback
 ```
-> Not: Doğrudan `./restart-tunnel.sh` komutu da desteklenmeye devam eder; `scripts/deploy-prod.sh` üzerine otomatik `tsc`/`eslint` ön kontrolü, `HTTP 200` + `text/css` doğrulaması ve `--prod-dir` modunda otomatik rollback ekler.
+> Not: İlk kez kurulum için `sudo ./scripts/setup-prod-env.sh <linux-user>` çalıştırılır. Eski tek dizinli kurulumlar için `--in-place` (veya doğrudan `./restart-tunnel.sh`) desteklenmeye devam eder.
 
 ### Ortam & Veri Ayrımı Değişkenleri
 Runtime konfigürasyon ve veri dosyalarını kod dizininden ayırmak için şu opsiyonel ortam değişkenleri desteklenir (`lib/runtime-paths.ts`):
@@ -100,14 +104,11 @@ Kabul kriterleri:
 Canlıda beklenmeyen bir hata tespit edilirse:
 
 ```bash
-# Seçenek A — Son release commit'ini güvenli şekilde geri al (önerilen, git geçmişini korur)
-git revert HEAD --no-edit
-git push origin main
-./restart-tunnel.sh
+# Seçenek A — Önceki prebuilt release'e anında (< 1 sn) geri dön (önerilen):
+./scripts/deploy-prod.sh --rollback
 
-# Seçenek B — Acil durumda bilinen son stabil etikete geçici dönüş
-git checkout vX.Y.Z
-./restart-tunnel.sh
+# Seçenek B — Git geçmişini koruyarak belirli bir etiketi/commit'i yeniden deploy et:
+./scripts/deploy-prod.sh --ref vX.Y.Z
 ```
 
 ---

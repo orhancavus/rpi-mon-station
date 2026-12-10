@@ -1,24 +1,34 @@
-# Raspberry Pi Startup Service (`rpi-stat-tunnel`)
+# Raspberry Pi Startup Service (`rpi-stat`)
 
-This document describes the `systemd` service configured to automatically launch `rpi_stat` (bound to `127.0.0.1` by default) and its Cloudflare Tunnel on Raspberry Pi boot.
+This document describes the `systemd` production service configured to run `rpi_stat` from an isolated release directory (`/opt/rpi_stat/current`) with persistent runtime configuration and data under `/var/lib/rpi_stat`, behind the standalone `cloudflared.service` named tunnel.
 
-> **Security Tip:** Keep `rpi_stat` bound to `127.0.0.1` when serving behind Cloudflare Tunnel and consider placing **Cloudflare Access** (Zero Trust) in front of the tunnel for an extra authentication layer before requests reach your Raspberry Pi.
+> **Security Tip:** Keep `rpi_stat` bound to `127.0.0.1:3000` when serving behind Cloudflare Tunnel and consider placing **Cloudflare Access** (Zero Trust) in front of the tunnel for an extra authentication layer before requests reach your Raspberry Pi.
 
 ## Overview
 
-- **Service name:** `rpi-stat-tunnel.service`
-- **Unit file:** `/etc/systemd/system/rpi-stat-tunnel.service`
-- **Startup script:** `/home/<your-user>/rpi_stat/run_with_tunel.sh` (or custom wrapper script)
+- **Service name:** `rpi-stat.service`
+- **Unit file:** `/etc/systemd/system/rpi-stat.service`
+- **Release directory:** `/opt/rpi_stat/current` (symlink to `/opt/rpi_stat/releases/<timestamp>-<sha>`)
+- **Persistent state:** `/var/lib/rpi_stat/` (`.env`, `config/`, `data/`, `data/security-reports/`)
+- **Startup script:** `/opt/rpi_stat/current/scripts/start-service.sh` (loads NVM and runs prebuilt `next start`; never rebuilds on restart)
+- **Public tunnel:** `cloudflared.service` (independent named Cloudflare Tunnel forwarding to `http://127.0.0.1:3000`)
 - **Runs as:** `<your-user>`
-- **Boot target:** `multi-user.target` (waits for `network-online.target`)
+
+## One-Time Host Setup
+
+```bash
+sudo ./scripts/setup-prod-env.sh <your-user>
+```
+
+This creates `/opt/rpi_stat/releases`, `/var/lib/rpi_stat/{config,data,data/security-reports}`, copies existing runtime files non-destructively, and installs `/etc/systemd/system/rpi-stat.service`.
 
 ## Service Configuration
 
-`/etc/systemd/system/rpi-stat-tunnel.service`:
+`/etc/systemd/system/rpi-stat.service`:
 
 ```ini
 [Unit]
-Description=rpi_stat and Cloudflare Tunnel
+Description=rpi_stat Production Server
 After=network-online.target
 Wants=network-online.target
 
@@ -26,12 +36,19 @@ Wants=network-online.target
 Type=simple
 User=<your-user>
 Group=<your-user>
-WorkingDirectory=/home/<your-user>/rpi_stat
+WorkingDirectory=/opt/rpi_stat/current
+EnvironmentFile=/var/lib/rpi_stat/.env
 Environment=HOME=/home/<your-user>
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=NODE_ENV=production
+Environment=RPI_STAT_ENV=production
+Environment=RPI_STAT_CONFIG_DIR=/var/lib/rpi_stat/config
+Environment=RPI_STAT_DATA_DIR=/var/lib/rpi_stat/data
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/home/<your-user>/rpi_stat/run_with_tunel.sh
+ExecStart=/opt/rpi_stat/current/scripts/start-service.sh
 Restart=on-failure
-RestartSec=10
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
@@ -39,56 +56,23 @@ WantedBy=multi-user.target
 
 ## Useful Commands
 
-### Start / Stop / Restart
-
-- **Start the service now:**
-  ```bash
-  sudo systemctl start rpi-stat-tunnel
-  ```
-- **Stop the service:**
-  ```bash
-  sudo systemctl stop rpi-stat-tunnel
-  ```
-- **Restart the service:(After new changes to the application)**
-  ```bash
-  sudo systemctl restart rpi-stat-tunnel
-  ```
-
-### View Status & Logs
-
-- **Check service status:**
-  ```bash
-  systemctl status rpi-stat-tunnel
-  ```
-- **Follow live logs (including the generated `trycloudflare.com` URL):**
-  ```bash
-  journalctl -u rpi-stat-tunnel -f
-  ```
-- **View recent logs (last 100 lines):**
-  ```bash
-  journalctl -u rpi-stat-tunnel -n 100 --no-pager
-  ```
-
-### Boot Configuration
-
-- **Check if enabled on boot:**
-  ```bash
-  systemctl is-enabled rpi-stat-tunnel
-  ```
-- **Enable on boot:**
-  ```bash
-  sudo systemctl enable rpi-stat-tunnel
-  ```
-- **Disable on boot:**
-  ```bash
-  sudo systemctl disable rpi-stat-tunnel
-  ```
-
-### After Editing the Service File
-
-Reload `systemd` and restart the service whenever `/etc/systemd/system/rpi-stat-tunnel.service` is modified:
+### Deploy & Rollback
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl restart rpi-stat-tunnel
+# Build a new release while prod stays up, swap symlink, restart (< 1s), and verify HTML+CSS:
+./scripts/deploy-prod.sh
+
+# Instant rollback to the previous release under /opt/rpi_stat/releases/:
+./scripts/deploy-prod.sh --rollback
 ```
+
+### Start / Stop / Restart & Logs
+
+```bash
+sudo systemctl status rpi-stat cloudflared
+sudo systemctl restart rpi-stat
+journalctl -u rpi-stat -f
+journalctl -u rpi-stat -n 100 --no-pager
+```
+
+> **Legacy service note:** The older `rpi-stat-tunnel.service` (which rebuilt in-place and ran a duplicate `trycloudflare` Quick Tunnel) is superseded by `rpi-stat.service` + `cloudflared.service`.
