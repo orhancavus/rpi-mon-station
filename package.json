@@ -11,6 +11,7 @@
   "homepage": "https://github.com/orhancavus/rpi-mon-station#readme",
   "scripts": {
     "dev": "next dev",
+    "dev:isolated": "NEXT_DIST_DIR=.next-dev RPI_STAT_ENV=development RPI_STAT_DATA_DIR=.dev-data RPI_STAT_CONFIG_DIR=.dev-config next dev -H 127.0.0.1 -p 3001",
     "build": "next build",
     "start": "next start",
     "start:prod": "./start-prod.sh",

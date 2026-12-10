@@ -30,6 +30,7 @@ import {
   type PortletLayoutPreference,
 } from "@/lib/portlet-layout-shared";
 import { APP_VERSION } from "@/lib/version";
+import type { AppEnvironment } from "@/lib/runtime-paths";
 import { cleanupCacheBustParams } from "@/lib/client-refresh";
 import { SecurityCheckTab } from "./SecurityCheckTab";
 import { NetworkScansTab } from "./NetworkScansTab";
@@ -351,6 +352,7 @@ interface RaspberryPiStatsProps {
   initialProfile?: UserProfileInfo;
   initialLayout?: PortletLayoutPreference | null;
   appVersion?: string;
+  appEnv?: AppEnvironment;
 }
 
 const DEFAULT_USER_PROFILE: UserProfileInfo = {
@@ -548,7 +550,9 @@ export function RaspberryPiStats({
   initialProfile = DEFAULT_USER_PROFILE,
   initialLayout = null,
   appVersion = APP_VERSION,
+  appEnv = "production",
 }: RaspberryPiStatsProps) {
+  const isDevEnvironment = appEnv === "development";
   const [activeTab, setActiveTab] = useState<ActiveTab>("telemetry");
   const [lastTabByGroup, setLastTabByGroup] = useState<
     Record<NavGroupId, ActiveTab>
@@ -3573,6 +3577,14 @@ export function RaspberryPiStats({
                 <span className="text-sm font-bold tracking-tight text-zinc-900 dark:text-white truncate">
                   RPi Monitor
                 </span>
+                {isDevEnvironment && (
+                  <span
+                    className="px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 shrink-0"
+                    title="Development environment"
+                  >
+                    DEV
+                  </span>
+                )}
                 {profile.authenticated &&
                   ((activeTab === "telemetry" && refreshInterval > 0) ||
                     (activeTab === "health" && healthRefreshInterval > 0)) && (
@@ -3766,6 +3778,14 @@ export function RaspberryPiStats({
                 ) : (
                   <span className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-full bg-indigo-500/15 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
                     v{appVersion}
+                  </span>
+                )}
+                {isDevEnvironment && (
+                  <span
+                    className="px-2 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40"
+                    title="Development environment"
+                  >
+                    DEV
                   </span>
                 )}
                 {profile.authenticated && data && (
@@ -4015,6 +4035,14 @@ export function RaspberryPiStats({
                   title={`Application version v${appVersion}`}
                 >
                   v{appVersion}
+                </span>
+              )}
+              {isDevEnvironment && (
+                <span
+                  className="px-2 py-0.5 text-xs font-mono font-bold uppercase tracking-wider rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40"
+                  title="Running in development environment"
+                >
+                  DEV
                 </span>
               )}
               {profile.authenticated && data && (

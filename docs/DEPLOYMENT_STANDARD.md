@@ -50,14 +50,25 @@ git push origin main --tags
 ```
 
 ### Adım 5 — Canlı Ortama Alma (Deploy)
-Canlı servis tek komutla temiz derleme alıp yeniden başlatılır:
+Canlı servis tek komutla ön-kontroller, temiz derleme, yeniden başlatma ve otomatik HTML+CSS doğrulaması ile alınır:
 ```bash
-./restart-tunnel.sh
+# Mevcut tek dizinli kurulum (tsc + lint + restart-tunnel.sh + otomatik HTML/CSS doğrulama):
+./scripts/deploy-prod.sh
+
+# Önizleme (değişiklik yapmadan planı göster):
+./scripts/deploy-prod.sh --dry-run
+
+# İzole release dizini modu (2. aşama /opt/rpi_stat gibi ayrı prod dizini için sıfıra yakın kesinti):
+./scripts/deploy-prod.sh --prod-dir /opt/rpi_stat --ref main --service rpi-stat
 ```
-Bu script sırasıyla:
-1. Mevcut `rpi-stat-tunnel` durumunu gösterir.
-2. `sudo systemctl restart rpi-stat-tunnel` ile eski süreci durdurur, `.next` / `.turbo` önbelleklerini siler, `CI=1 npm run build` alır ve `next-server`'ı `127.0.0.1:3000` üzerinde başlatır.
-3. Port hazır olana kadar `journalctl` loglarını izler ve lokal + genel HTTP durumunu raporlar.
+> Not: Doğrudan `./restart-tunnel.sh` komutu da desteklenmeye devam eder; `scripts/deploy-prod.sh` üzerine otomatik `tsc`/`eslint` ön kontrolü, `HTTP 200` + `text/css` doğrulaması ve `--prod-dir` modunda otomatik rollback ekler.
+
+### Ortam & Veri Ayrımı Değişkenleri
+Runtime konfigürasyon ve veri dosyalarını kod dizininden ayırmak için şu opsiyonel ortam değişkenleri desteklenir (`lib/runtime-paths.ts`):
+- `RPI_STAT_CONFIG_DIR`: `actions.json`, `health-checks.json` ve `dashboard-layout.json` dizini (varsayılan: `./config`).
+- `RPI_STAT_DATA_DIR`: `metrics-history.json` ve `security-reports/` dizini (varsayılan: `./data` ve `./security-reports`).
+- `RPI_STAT_ENV`: `development` ayarlandığında arayüzde **`DEV`** rozeti gösterilir (varsayılan: `NODE_ENV`).
+- `NEXT_DIST_DIR`: İzole Next.js build dizini (ör. `npm run dev:isolated` için `.next-dev`).
 
 ---
 

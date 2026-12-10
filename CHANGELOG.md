@@ -4,6 +4,17 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.21.0] - 2026-12-10
+
+### Added
+- **Dev / Prod Environment Separation & Isolated Dev Workflow (`lib/runtime-paths.ts`, `next.config.ts`, `package.json`):**
+  - Added centralized runtime path and environment resolution (`lib/runtime-paths.ts`) supporting optional `RPI_STAT_CONFIG_DIR`, `RPI_STAT_DATA_DIR`, and `RPI_STAT_ENV` variables with full backward compatibility across `lib/actions.ts`, `lib/health.ts`, `lib/dashboard-layout.ts`, `lib/metrics-history.ts`, `lib/security-check.ts`, and `lib/network-scans.ts` (including child-process environment sanitization).
+  - Added validated `NEXT_DIST_DIR` support in `next.config.ts` and an isolated `npm run dev:isolated` script (`127.0.0.1:3001`, `.next-dev/`, `.dev-data/`, `.dev-config/`) so local development never overwrites live production `.next/` assets or runtime data.
+  - Added an amber **`DEV`** environment badge in the mobile sticky header, mobile drawer, and desktop top banner (`app/page.tsx`, `app/components/RaspberryPiStats.tsx`) when running in development mode.
+- **Safe Production Deploy Script (`scripts/deploy-prod.sh`):**
+  - Added `scripts/deploy-prod.sh` with `--dry-run`, automatic `tsc` + `eslint` pre-checks, post-deploy HTML (`HTTP 200`) + `/_next/static/chunks/*.css` (`HTTP 200`, `text/css`) verification, and a `--prod-dir` release-directory mode (`releases/<ts>-<sha>` + atomic `current` symlink swap + automatic rollback on verification failure).
+  - Updated `.env.example`, `.gitignore`, `tsconfig.json`, `docs/TESTING_STANDARD.md`, and `docs/DEPLOYMENT_STANDARD.md`.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added

@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { sanitizeHttpUrl } from "./url-validation";
+import { resolveConfigFilePath } from "./runtime-paths";
 import { SingleFlightCache } from "./single-flight-cache";
 import {
   MAX_HEALTH_RESPONSE_BYTES,
@@ -62,17 +63,7 @@ export type HealthCheckSummary = {
 };
 
 export function getHealthConfigPath(): string {
-  const envPath = process.env.HEALTH_CHECKS_CONFIG?.trim();
-  if (envPath) {
-    return path.isAbsolute(envPath)
-      ? envPath
-      : path.join(/*turbopackIgnore: true*/ process.cwd(), envPath);
-  }
-  return path.join(
-    /*turbopackIgnore: true*/ process.cwd(),
-    "config",
-    "health-checks.json"
-  );
+  return resolveConfigFilePath("HEALTH_CHECKS_CONFIG", "health-checks.json");
 }
 
 export async function loadHealthChecksConfig(): Promise<{

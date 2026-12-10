@@ -4,6 +4,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { getCpuTemp, getFanSpeed } from "./system";
+import { getMetricsHistoryPath } from "./runtime-paths";
 import {
   HISTORY_MAX_POINTS,
   HISTORY_RANGE_MS,
@@ -39,11 +40,6 @@ interface CollectorState {
   shutdownHookRegistered: boolean;
 }
 
-const DEFAULT_HISTORY_FILE_PATH = path.join(
-  process.cwd(),
-  "data",
-  "metrics-history.json"
-);
 const MAX_HISTORY_FILE_BYTES = 512 * 1024; // 512 KiB
 const SAMPLE_INTERVAL_MS = HISTORY_SAMPLE_INTERVAL_SEC * 1000;
 const RETENTION_MS = HISTORY_RANGE_MS["24h"];
@@ -196,7 +192,7 @@ export function pruneHistoryPoints(
 }
 
 export async function readMetricsHistoryFile(
-  filePath: string = DEFAULT_HISTORY_FILE_PATH,
+  filePath: string = getMetricsHistoryPath(),
   nowMs: number = Date.now()
 ): Promise<MetricHistoryPoint[]> {
   try {
@@ -234,7 +230,7 @@ export async function readMetricsHistoryFile(
 
 export async function writeMetricsHistoryAtomically(
   points: readonly MetricHistoryPoint[],
-  filePath: string = DEFAULT_HISTORY_FILE_PATH
+  filePath: string = getMetricsHistoryPath()
 ): Promise<void> {
   const dir = path.dirname(filePath);
   await fsp.mkdir(dir, { recursive: true });
@@ -269,7 +265,7 @@ export async function writeMetricsHistoryAtomically(
 
 function flushHistorySyncOnShutdown(
   state: CollectorState,
-  filePath: string = DEFAULT_HISTORY_FILE_PATH
+  filePath: string = getMetricsHistoryPath()
 ): void {
   if (state.unsavedSamples <= 0 || state.points.length === 0) return;
   try {
@@ -298,7 +294,7 @@ function flushHistorySyncOnShutdown(
 
 function enqueuePersist(
   state: CollectorState,
-  filePath: string = DEFAULT_HISTORY_FILE_PATH
+  filePath: string = getMetricsHistoryPath()
 ): Promise<void> {
   const snapshot = [...state.points];
   const next = state.writeQueue
@@ -319,7 +315,7 @@ function enqueuePersist(
 
 export async function collectSingleMetricSample(
   state: CollectorState = getCollectorState(),
-  filePath: string = DEFAULT_HISTORY_FILE_PATH
+  filePath: string = getMetricsHistoryPath()
 ): Promise<MetricHistoryPoint | null> {
   if (state.samplingInFlight) return null;
   state.samplingInFlight = true;
@@ -401,7 +397,7 @@ export async function ensureMetricsHistoryCollectorStarted(): Promise<void> {
   }
 
   state.initPromise = (async () => {
-    const loaded = await readMetricsHistoryFile(DEFAULT_HISTORY_FILE_PATH);
+    const loaded = await readMetricsHistoryFile(getMetricsHistoryPath());
     if (loaded.length > 0) {
       state.points = pruneHistoryPoints([...loaded, ...state.points]);
       state.hasFlushedOnce = true;
@@ -412,14 +408,14 @@ export async function ensureMetricsHistoryCollectorStarted(): Promise<void> {
     const isStale = Date.now() - latestTs >= INITIAL_SAMPLE_STALE_MS;
 
     if (isStale) {
-      await collectSingleMetricSample(state, DEFAULT_HISTORY_FILE_PATH);
+      await collectSingleMetricSample(state, getMetricsHistoryPath());
     } else if (state.prevCpuTotals === null) {
       state.prevCpuTotals = readCpuTotals();
     }
 
     if (state.timer === null) {
       state.timer = setInterval(() => {
-        void collectSingleMetricSample(state, DEFAULT_HISTORY_FILE_PATH);
+        void collectSingleMetricSample(state, getMetricsHistoryPath());
       }, SAMPLE_INTERVAL_MS);
       state.timer.unref?.();
     }
@@ -427,7 +423,7 @@ export async function ensureMetricsHistoryCollectorStarted(): Promise<void> {
     if (!state.shutdownHookRegistered) {
       state.shutdownHookRegistered = true;
       const onShutdown = () => {
-        flushHistorySyncOnShutdown(state, DEFAULT_HISTORY_FILE_PATH);
+        flushHistorySyncOnShutdown(state, getMetricsHistoryPath());
       };
       process.once("SIGTERM", onShutdown);
       process.once("SIGINT", onShutdown);

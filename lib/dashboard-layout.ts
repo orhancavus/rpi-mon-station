@@ -7,6 +7,7 @@ import {
   normalizePortletLayout,
   type PortletLayoutPreference,
 } from "./portlet-layout-shared";
+import { getDashboardLayoutPath } from "./runtime-paths";
 
 interface DashboardLayoutFileSchema {
   version: 1;
@@ -16,11 +17,6 @@ interface DashboardLayoutFileSchema {
   };
 }
 
-const DEFAULT_LAYOUT_FILE_PATH = path.join(
-  process.cwd(),
-  "config",
-  "dashboard-layout.json"
-);
 const MAX_LAYOUT_FILE_BYTES = 32 * 1024;
 
 // Serialize file mutations per path to prevent concurrent read-modify-write races
@@ -122,7 +118,7 @@ async function writeLayoutStoreAtomically(
 
 export async function getDashboardLayout(
   role: UserProfileRole,
-  filePath = DEFAULT_LAYOUT_FILE_PATH
+  filePath = getDashboardLayoutPath()
 ): Promise<PortletLayoutPreference> {
   const store = await readLayoutStore(filePath);
   return normalizePortletLayout(store.profiles[role]);
@@ -131,7 +127,7 @@ export async function getDashboardLayout(
 export async function saveDashboardLayout(
   role: UserProfileRole,
   layout: PortletLayoutPreference,
-  filePath = DEFAULT_LAYOUT_FILE_PATH
+  filePath = getDashboardLayoutPath()
 ): Promise<PortletLayoutPreference> {
   return enqueueWrite(filePath, async () => {
     const store = await readLayoutStore(filePath);
@@ -151,7 +147,7 @@ export async function saveDashboardLayout(
 
 export async function resetDashboardLayout(
   role: UserProfileRole,
-  filePath = DEFAULT_LAYOUT_FILE_PATH
+  filePath = getDashboardLayoutPath()
 ): Promise<PortletLayoutPreference> {
   return enqueueWrite(filePath, async () => {
     const store = await readLayoutStore(filePath);

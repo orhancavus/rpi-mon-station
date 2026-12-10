@@ -6,6 +6,7 @@ import os from "os";
 import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { getSecurityReportsDir, RUNTIME_ENV_KEYS } from "./runtime-paths";
 
 const execFileAsync = promisify(execFile);
 
@@ -63,6 +64,7 @@ const SANITIZED_EXACT_ENV_KEYS = new Set([
   "REMOTE_SCANS_MAX_ITEMS",
   "NEXT_RUNTIME",
   "INIT_CWD",
+  ...RUNTIME_ENV_KEYS,
 ]);
 
 const SANITIZED_ENV_PREFIXES = ["NEXT_PRIVATE_", "__NEXT_", "npm_"];
@@ -355,7 +357,7 @@ export async function runSecurityCheckSuite(
   const skipCt = Boolean(options.skipCt);
   const projectRoot = /*turbopackIgnore: true*/ process.cwd();
   const scriptPath = path.join(projectRoot, "scripts", "security-check.mjs");
-  const reportsDir = path.join(projectRoot, "security-reports");
+  const reportsDir = getSecurityReportsDir();
   await fs.mkdir(reportsDir, { recursive: true });
 
   const checkedAt = new Date().toISOString();

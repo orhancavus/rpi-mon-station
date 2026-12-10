@@ -5,6 +5,7 @@ import net from "net";
 import os from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { RUNTIME_ENV_KEYS } from "./runtime-paths";
 
 const execFileAsync = promisify(execFile);
 
@@ -273,6 +274,7 @@ const SANITIZED_EXACT_ENV_KEYS = new Set([
   "REMOTE_SCANS_MAX_ITEMS",
   "NEXT_RUNTIME",
   "INIT_CWD",
+  ...RUNTIME_ENV_KEYS,
 ]);
 
 const SANITIZED_ENV_PREFIXES = ["NEXT_PRIVATE_", "__NEXT_", "npm_"];

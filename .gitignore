@@ -10,6 +10,7 @@
 
 # Next.js & Turbopack build outputs
 /.next/
+/.next-*/
 /out/
 /build/
 /dist/
@@ -81,8 +82,10 @@ security-report-*.json
 # Persisted remote network scan uploads
 remote-scans/
 
-# Persisted 24-hour telemetry history
+# Persisted 24-hour telemetry history & isolated dev directories
 data/
+/.dev-data/
+/.dev-config/
 
 __pycache__/
 *.pyc

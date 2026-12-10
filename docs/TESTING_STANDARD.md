@@ -24,11 +24,14 @@ Her özellik veya hata düzeltmesi aşağıdaki 4 kapıdan sırayla geçmeden me
 > Bellekte çalışan eski `next-server` hâlâ önceki hash'li CSS dosyasını referans vermeye devam ettiği için canlı kullanıcılar **404 CSS / tamamen stilsiz sayfa** görür!
 
 ### Güvenli Test Kuralları
-1. **Canlı ortam çalışırken test derlemesi alıyorsanız:**
-   - Test tamamlandıktan sonra canlı ortamı mutlaka `./restart-tunnel.sh` ile yeniden başlatarak `.next/` dizini ile çalışan `next-server` sürecini senkronize edin; **veya**
+1. **İzole Geliştirme Sunucusu (`npm run dev:isolated` — Önerilen):**
+   - `npm run dev:isolated` komutu `NEXT_DIST_DIR=.next-dev`, `RPI_STAT_ENV=development`, `RPI_STAT_DATA_DIR=.dev-data` ve `RPI_STAT_CONFIG_DIR=.dev-config` ayarlarıyla `127.0.0.1:3001` üzerinde çalışır.
+   - Canlı `.next/` klasörüne, canlı port `3000`'e ve canlı `config/` + `data/` dosyalarına **hiç dokunmaz**; arayüz üst barında amber **`DEV`** rozeti gösterir.
+2. **Canlı ortam çalışırken üretim derlemesi alıyorsanız:**
+   - Test tamamlandıktan sonra canlı ortamı mutlaka `./scripts/deploy-prod.sh` (veya `./restart-tunnel.sh`) ile yeniden başlatarak `.next/` dizini ile çalışan `next-server` sürecini senkronize edin; **veya**
    - Geliştirme/test çalışmalarını `git worktree` ile ayrı bir klasörde yürütün (önerilen sıfır kesinti yöntemi).
-2. **İzole Test Sunucusu Kuralları:**
-   - Canlı port (`3000`) yerine geçici bir yerel port kullanın (ör. `127.0.0.1:3099`).
+3. **İzole Test Sunucusu Kuralları:**
+   - Canlı port (`3000`) yerine geçici bir yerel port kullanın (ör. `127.0.0.1:3001` veya `127.0.0.1:3099`).
    - `.env` dosyasındaki gerçek parolalara dokunmayın; yalnızca geçici test sürecinin ortam değişkenlerine bellekte üretilmiş rastgele `scrypt` hash'leri (`ADMIN_PASSWORD_HASH`, `NORMAL_PASSWORD_HASH`, `AUTH_SECRET`) enjekte edin.
    - Test bittiğinde geçici test sunucusunu, tarayıcı süreçlerini ve `/tmp` profil dizinlerini temizleyin.
 

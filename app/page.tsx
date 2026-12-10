@@ -10,6 +10,7 @@ import {
   sanitizeProfileForClient,
 } from "@/lib/auth";
 import { APP_VERSION } from "@/lib/version";
+import { getAppEnvironment } from "@/lib/runtime-paths";
 import { RaspberryPiStats } from "./components/RaspberryPiStats";
 
 function StatsSkeleton() {
@@ -37,6 +38,7 @@ async function SystemStatsLoader() {
   await connection();
   const profile = await getServerUserProfile();
   const initialProfile = sanitizeProfileForClient(profile);
+  const appEnv = getAppEnvironment();
 
   if (!profile.authenticated) {
     return (
@@ -48,6 +50,7 @@ async function SystemStatsLoader() {
         initialProfile={initialProfile}
         initialLayout={null}
         appVersion={APP_VERSION}
+        appEnv={appEnv}
       />
     );
   }
@@ -77,6 +80,7 @@ async function SystemStatsLoader() {
       initialProfile={initialProfile}
       initialLayout={initialLayout}
       appVersion={APP_VERSION}
+      appEnv={appEnv}
     />
   );
 }

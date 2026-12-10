@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { resolveConfigFilePath, RUNTIME_ENV_KEYS } from "./runtime-paths";
 
 const execAsync = promisify(exec);
 
@@ -29,6 +30,7 @@ const SANITIZED_EXACT_ENV_KEYS = new Set([
   "REMOTE_SCANS_MAX_ITEMS",
   "NEXT_RUNTIME",
   "INIT_CWD",
+  ...RUNTIME_ENV_KEYS,
 ]);
 
 const SANITIZED_ENV_PREFIXES = ["NEXT_PRIVATE_", "__NEXT_", "npm_"];
@@ -137,17 +139,7 @@ function recordExecution(result: RpiActionExecutionResult) {
 }
 
 export function getActionsConfigPath(): string {
-  const envPath = process.env.ACTIONS_CONFIG?.trim();
-  if (envPath) {
-    return path.isAbsolute(envPath)
-      ? envPath
-      : path.join(/*turbopackIgnore: true*/ process.cwd(), envPath);
-  }
-  return path.join(
-    /*turbopackIgnore: true*/ process.cwd(),
-    "config",
-    "actions.json"
-  );
+  return resolveConfigFilePath("ACTIONS_CONFIG", "actions.json");
 }
 
 export async function loadActionsConfig(): Promise<{
