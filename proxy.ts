@@ -89,7 +89,9 @@ export function proxy(request: NextRequest) {
       pathname === "/api/network-scans" ||
       pathname.startsWith("/api/network-scans/") ||
       pathname === "/api/power-schedule" ||
-      pathname.startsWith("/api/power-schedule/");
+      pathname.startsWith("/api/power-schedule/") ||
+      ((pathname === "/api/leds" || pathname.startsWith("/api/leds/")) &&
+        isMutatingMethod(request.method));
 
     if (isAdminOnlyApi && role !== "admin") {
       return withSecurityHeaders(

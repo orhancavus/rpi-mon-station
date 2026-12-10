@@ -10,6 +10,7 @@ import {
 } from "react";
 import Image from "next/image";
 import type { SerializableSystemDetails } from "@/lib/system";
+import type { OnboardLedsState } from "@/lib/leds";
 import type {
   HistoryMetricKey,
   MetricsHistoryPayload,
@@ -37,6 +38,7 @@ import { ReleaseHistoryTab } from "./ReleaseHistoryTab";
 import { MetricSparkline } from "./MetricSparkline";
 import { TelemetryTrendsTab } from "./TelemetryTrendsTab";
 import { PortletOrderModal } from "./PortletOrderModal";
+import { OnboardLedsPortlet } from "./OnboardLedsPortlet";
 import { useDashboardLayout } from "./useDashboardLayout";
 import {
   NAV_GROUPS,
@@ -753,6 +755,10 @@ export function RaspberryPiStats({
       );
     }
   }, [handleUnauthorizedSession]);
+
+  const handleLedsUpdated = useCallback((nextLeds: OnboardLedsState) => {
+    setData((prev) => (prev ? { ...prev, leds: nextLeds } : prev));
+  }, []);
 
   const fetchMetricsHistory = useCallback(async () => {
     try {
@@ -1639,6 +1645,46 @@ export function RaspberryPiStats({
         </svg>
       ),
     },
+    "onboard-leds": {
+      id: "onboard-leds",
+      title: "Onboard LEDs (ACT & PWR)",
+      shortTitle: "Onboard LEDs",
+      mainMetric: data?.leds?.available
+        ? `ACT ${data.leds.leds.ACT.enabled ? "On" : "Off"} • PWR ${data.leds.leds.PWR.enabled ? "On" : "Off"}`
+        : "N/A",
+      subMetric: data?.leds?.available
+        ? `ACT:${data.leds.leds.ACT.activeTrigger} • PWR:${data.leds.leds.PWR.activeTrigger}`
+        : "Not detected",
+      badgeText: !data?.leds?.available
+        ? "N/A"
+        : data.leds.leds.ACT.enabled && data.leds.leds.PWR.enabled
+          ? "Both On"
+          : !data.leds.leds.ACT.enabled && !data.leds.leds.PWR.enabled
+            ? "Both Off"
+            : "1 On",
+      badgeClass:
+        data?.leds?.available &&
+        (data.leds.leds.ACT.enabled || data.leds.leds.PWR.enabled)
+          ? "bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/20"
+          : "bg-zinc-500/15 dark:bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/30 dark:border-zinc-500/20",
+      accentColor: "text-emerald-500",
+      icon: (
+        <svg
+          className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+          <path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
+        </svg>
+      ),
+    },
     "storage-disks": {
       id: "storage-disks",
       title: "Storage: Disk / SD Card / NVMe Usage",
@@ -2416,6 +2462,29 @@ export function RaspberryPiStats({
               </time>
             </div>
           </div>
+        );
+
+      case "onboard-leds":
+        return (
+          <OnboardLedsPortlet
+            key={`${inPinnedSection ? "pinned" : "std"}-${id}`}
+            ledsState={data?.leds}
+            isAdmin={profile.role === "admin" && profile.canExecuteActions}
+            cardFrameClass={cardFrameClass}
+            headerIcon={meta.icon}
+            headerControls={
+              <PortletControlButtons
+                id={id}
+                isPinned={isPinned}
+                isShrunk={isShrunk}
+                onTogglePin={togglePinPortlet}
+                onToggleShrink={toggleShrinkPortlet}
+              />
+            }
+            onLedsUpdated={handleLedsUpdated}
+            onRequestAdminUnlock={() => openAdminModal()}
+            onUnauthorized={handleUnauthorizedSession}
+          />
         );
 
       case "storage-disks":
@@ -4465,7 +4534,7 @@ export function RaspberryPiStats({
             className={`${
               showSubMenuBar ||
               activeTab === "telemetry" ||
-              (data && activeShrunkPortlets.length > 0)
+              (activeGroup === "status" && data && activeShrunkPortlets.length > 0)
                 ? "block"
                 : "hidden md:block"
             } space-y-2.5 md:space-y-3 border-b border-slate-200/90 dark:border-zinc-800 pb-3`}
@@ -4817,8 +4886,8 @@ export function RaspberryPiStats({
                 </div>
               )}
 
-              {/* Inline Shrunk Portlet Main Metrics directly inside the Top Telemetry Tab Bar */}
-              {data && activeShrunkPortlets.length > 0 && (
+              {/* Inline Shrunk Portlet Main Metrics directly inside the Top Telemetry Tab Bar (Status group only) */}
+              {activeGroup === "status" && data && activeShrunkPortlets.length > 0 && (
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5">

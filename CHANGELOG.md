@@ -4,6 +4,18 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.20.0] - 2026-12-10
+
+### Added
+- **Raspberry Pi 5 Onboard LED Controls (`Status → System Telemetry`):**
+  - Added an **Onboard LEDs** standard Telemetry Portlet (`app/components/OnboardLedsPortlet.tsx`, registered as `onboard-leds` in `lib/portlet-layout-shared.ts` and `app/components/RaspberryPiStats.tsx`) with independent **ACT** (green activity, `mmc0`) and **PWR** (red power, `default-on`) On/Off switches, live kernel trigger badges, compact shrunk summary (`ACT On • PWR Off`), graceful read-only/unavailable states, and an inline **Unlock Admin** prompt for Read-Only sessions.
+  - Added server-side LED state reader and controller (`lib/leds.ts`), authenticated `GET /api/leds` and Admin-only CSRF-protected `POST /api/leds` (`app/api/leds/route.ts`, enforced in `proxy.ts`), live read-only LED status in `/api/system` (`lib/system.ts`), and a strictly allowlisted root helper (`scripts/rpi-leds-ctl.sh`) with `/etc/rpi-leds.conf` + `rpi-leds.service` reboot persistence.
+  - Added project domain vocabulary in `GLOSSARY.md` and architectural decision record `docs/adr/0001-onboard-led-control-via-sysfs-helper.md`.
+
+### Changed
+- **Status-Scoped Shrunk Telemetry Bar (`app/components/RaspberryPiStats.tsx`):**
+  - Restricted the `"Top Telemetry Metrics"` shrunk-portlet strip to the `Status` navigation group so Telemetry portlets stay hidden when switching to **Apps** or **Tools**.
+
 ## [1.19.1] - 2026-12-03
 
 ### Changed

@@ -5,6 +5,7 @@ export type PortletId =
   | "memory-usage"
   | "cpu-cores"
   | "system-info"
+  | "onboard-leds"
   | "storage-disks"
   | "swap-cache"
   | "network-traffic"
@@ -21,6 +22,7 @@ export const DEFAULT_PORTLET_ORDER: readonly PortletId[] = [
   "memory-usage",
   "cpu-cores",
   "system-info",
+  "onboard-leds",
   "storage-disks",
   "swap-cache",
   "network-traffic",
@@ -42,6 +44,7 @@ export const PORTLET_SPAN_CATEGORY: Record<PortletId, PortletSpanCategory> = {
   "memory-usage": "kpi",
   "cpu-cores": "wide",
   "system-info": "standard",
+  "onboard-leds": "standard",
   "storage-disks": "wide",
   "swap-cache": "standard",
   "network-traffic": "standard",

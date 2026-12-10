@@ -4,6 +4,7 @@ import { exec, execFile } from "child_process";
 import { SingleFlightCache } from "./single-flight-cache";
 import { sanitizeHttpUrl } from "./url-validation";
 import { readBoundedResponseText } from "./bounded-response";
+import { getOnboardLedsState, type OnboardLedsState } from "./leds";
 import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
@@ -1203,6 +1204,7 @@ export type SystemDetails = {
   storage: StorageTelemetry;
   network: NetworkTelemetry;
   osTelemetry: OsTelemetry;
+  leds: OnboardLedsState;
   systemInfo: {
     hostname: string;
     platform: string;
@@ -1226,12 +1228,13 @@ export async function getSystemDetails(): Promise<SystemDetails> {
   const freeMem = os.freemem();
   const usedMem = totalMem - freeMem;
 
-  const [cpuTemp, fan, storage, network, osTelemetry] = await Promise.all([
+  const [cpuTemp, fan, storage, network, osTelemetry, leds] = await Promise.all([
     getCpuTemp(),
     getFanSpeed(),
     getStorageTelemetry(),
     getNetworkTelemetry(),
     getOsTelemetry(),
+    getOnboardLedsState(),
   ]);
 
   return {
@@ -1247,6 +1250,7 @@ export async function getSystemDetails(): Promise<SystemDetails> {
     storage,
     network,
     osTelemetry,
+    leds,
     systemInfo: {
       hostname: os.hostname(),
       platform: os.platform(),
@@ -1283,9 +1287,14 @@ async function computeSerializableSystemDetails(): Promise<SerializableSystemDet
     storage: details.storage,
     network: details.network,
     osTelemetry: details.osTelemetry,
+    leds: details.leds,
     systemInfo: details.systemInfo,
     timestamp: new Date().toISOString(),
   };
+}
+
+export function invalidateSystemTelemetryCache(): void {
+  systemTelemetryCache.invalidate();
 }
 
 export async function getSerializableSystemDetails(): Promise<SerializableSystemDetails> {
