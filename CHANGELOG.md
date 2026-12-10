@@ -4,6 +4,19 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.21.1] - 2026-12-10
+
+### Added
+- **Isolated Production Service Tooling (`scripts/setup-prod-env.sh`, `scripts/start-service.sh`):**
+  - Added one-time, idempotent host setup script `scripts/setup-prod-env.sh` to provision `/opt/rpi_stat/releases`, migrate `.env`, `config/*.json`, `data/metrics-history.json`, and `security-reports/*` non-destructively into `/var/lib/rpi_stat`, and install the standalone `rpi-stat.service` unit.
+  - Added lightweight `scripts/start-service.sh` launcher for `systemd` that loads NVM and runs prebuilt `next start` directly without rebuilding on restart (< 1s startup).
+
+### Changed
+- **Release-Directory Deploy, Instant Rollback & Commit Hash Fallback (`scripts/deploy-prod.sh`, `lib/changelog.ts`):**
+  - Enhanced `scripts/deploy-prod.sh` to auto-detect `/opt/rpi_stat/current` (defaulting to `rpi-stat`), write `.release-commit` markers, support `--no-restart` for initial cutover, and provide instant `--rollback` to the previous prebuilt release.
+  - Updated `lib/changelog.ts` (`getGitShortCommitHash()`) to fall back to `.release-commit` / `RPI_STAT_COMMIT_HASH` when running from `git archive` release directories without `.git`.
+  - Updated `docs/STARTUP_SERVICE.md` and `docs/DEPLOYMENT_STANDARD.md` for the separated `/opt/rpi_stat` + `/var/lib/rpi_stat` + `rpi-stat.service` architecture.
+
 ## [1.21.0] - 2026-12-10
 
 ### Added
