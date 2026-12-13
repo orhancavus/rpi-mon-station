@@ -7,6 +7,7 @@ export type ActiveTab =
   | "actions"
   | "security"
   | "network-scans"
+  | "link-analyzer"
   | "power-schedule"
   | "changelog";
 
@@ -97,6 +98,15 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
     label: "Network Scans",
     shortLabel: "Network Scans",
     description: "Scan active devices and open ports on the Raspberry Pi's local network",
+    requiresAdmin: true,
+  },
+  {
+    id: "link-analyzer",
+    group: "tools",
+    label: "Link Analyzer",
+    shortLabel: "Link Analyzer",
+    description:
+      "Investigate a public web URL's architecture, backend APIs, media CDNs, and frontend stack",
     requiresAdmin: true,
   },
   {

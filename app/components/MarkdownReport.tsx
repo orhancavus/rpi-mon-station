@@ -1,13 +1,16 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { sanitizeHttpUrl } from "@/lib/url-validation";
+import { MermaidDiagram } from "./MermaidDiagram";
 
 type MarkdownBlock =
   | { type: "heading"; level: 1 | 2 | 3 | 4; text: string }
   | { type: "hr" }
+  | { type: "code"; language: string; code: string }
+  | { type: "blockquote"; text: string }
   | { type: "table"; headers: string[]; rows: string[][] }
-  | { type: "list"; items: string[] }
+  | { type: "list"; ordered: boolean; items: string[] }
   | { type: "paragraph"; text: string };
 
 function splitTableRow(line: string): string[] {
@@ -50,6 +53,30 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
       continue;
     }
 
+    // Fenced code blocks (```lang ... ```)
+    const fenceMatch = trimmed.match(/^(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)\s*$/);
+    if (fenceMatch) {
+      const fenceChar = fenceMatch[1][0];
+      const fenceLen = fenceMatch[1].length;
+      const language = (fenceMatch[2] || "").trim().toLowerCase();
+      const closeFenceRegex = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`);
+      i++;
+      const codeLines: string[] = [];
+      while (i < lines.length && !closeFenceRegex.test(lines[i].trim())) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) {
+        i++; // skip closing fence
+      }
+      blocks.push({
+        type: "code",
+        language,
+        code: codeLines.join("\n").trimEnd(),
+      });
+      continue;
+    }
+
     if (/^-{3,}$/.test(trimmed)) {
       blocks.push({ type: "hr" });
       i++;
@@ -64,6 +91,20 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         text: headingMatch[2].trim(),
       });
       i++;
+      continue;
+    }
+
+    // Blockquotes (> ...)
+    if (/^>\s?/.test(trimmed)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
+        i++;
+      }
+      blocks.push({
+        type: "blockquote",
+        text: quoteLines.filter(Boolean).join(" "),
+      });
       continue;
     }
 
@@ -89,7 +130,17 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         items.push(lines[i].trim().replace(/^[-*]\s+/, ""));
         i++;
       }
-      blocks.push({ type: "list", items });
+      blocks.push({ type: "list", ordered: false, items });
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
+        i++;
+      }
+      blocks.push({ type: "list", ordered: true, items });
       continue;
     }
 
@@ -97,9 +148,12 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
     while (
       i < lines.length &&
       lines[i].trim() &&
+      !/^(`{3,}|~{3,})/.test(lines[i].trim()) &&
       !/^#{1,4}\s+/.test(lines[i].trim()) &&
       !/^-{3,}$/.test(lines[i].trim()) &&
+      !/^>\s?/.test(lines[i].trim()) &&
       !/^[-*]\s+/.test(lines[i].trim()) &&
+      !/^\d+\.\s+/.test(lines[i].trim()) &&
       !(
         lines[i].trim().startsWith("|") &&
         i + 1 < lines.length &&
@@ -258,6 +312,40 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
+function CodeBlock({ language, code }: { language: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard errors in non-secure contexts
+    }
+  }, [code]);
+
+  return (
+    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-950 overflow-hidden">
+      <div className="px-3.5 py-1.5 border-b border-zinc-800 flex items-center justify-between gap-2 bg-zinc-900">
+        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
+          {language || "code"}
+        </span>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-zinc-800 text-zinc-200 hover:bg-zinc-700 border border-zinc-700 transition-colors cursor-pointer"
+        >
+          {copied ? "Copied!" : "Copy"}
+        </button>
+      </div>
+      <pre className="p-4 text-xs font-mono text-zinc-200 overflow-x-auto whitespace-pre">
+        {code}
+      </pre>
+    </div>
+  );
+}
+
 export function MarkdownReport({ markdown }: { markdown: string }) {
   const blocks = parseMarkdownBlocks(markdown);
 
@@ -315,6 +403,28 @@ export function MarkdownReport({ markdown }: { markdown: string }) {
               />
             );
 
+          case "code":
+            if (block.language === "mermaid") {
+              return <MermaidDiagram key={key} code={block.code} />;
+            }
+            return (
+              <CodeBlock
+                key={key}
+                language={block.language}
+                code={block.code}
+              />
+            );
+
+          case "blockquote":
+            return (
+              <blockquote
+                key={key}
+                className="pl-4 pr-3 py-2.5 rounded-r-xl border-l-4 border-sky-500 bg-sky-500/5 dark:bg-sky-950/20 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300"
+              >
+                {renderInline(block.text, key)}
+              </blockquote>
+            );
+
           case "table":
             return (
               <div
@@ -360,6 +470,20 @@ export function MarkdownReport({ markdown }: { markdown: string }) {
             );
 
           case "list":
+            if (block.ordered) {
+              return (
+                <ol
+                  key={key}
+                  className="list-decimal pl-5 space-y-1 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300"
+                >
+                  {block.items.map((item, itemIdx) => (
+                    <li key={`${key}-oli-${itemIdx}`}>
+                      {renderInline(item, `${key}-oli-${itemIdx}`)}
+                    </li>
+                  ))}
+                </ol>
+              );
+            }
             return (
               <ul
                 key={key}

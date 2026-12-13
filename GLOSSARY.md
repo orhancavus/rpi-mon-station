@@ -31,3 +31,21 @@ _Avoid_: Superuser, root session, edit mode
 **Read-Only Profile**:
 The unprivileged dashboard session role that can inspect live telemetry and **Onboard LED** status without modifying host state.
 _Avoid_: Normal user, viewer, guest
+
+### Tools & Link Analysis
+
+**Link Analyzer**:
+The **Admin Profile**-only `Tools` utility that investigates a public HTTP/HTTPS target URL using the `link-architecture-investigator` workflow and renders the resulting **Architecture Report**.
+_Avoid_: URL scanner, link investigator, site scraper
+
+**Link Analysis Job**:
+An asynchronous, single-concurrency background execution of local `agy --print` (`stream-json`) running inside an isolated scratch directory with live progress updates, a 5-minute timeout, and cancel support.
+_Avoid_: Live scan, sync probe, agent session
+
+**Architecture Report**:
+The persisted Markdown output produced by a completed **Link Analysis Job** (stored under `<RPI_STAT_DATA_DIR>/link-analyses/`, retaining up to 20 reports) and displayed in `MarkdownReport` with Rendered/Raw toggle, Mermaid SVG diagrams, Copy, Download `.md`, Re-analyze, and Delete actions.
+_Avoid_: Scan log, dump, audit transcript
+
+**Skill Runtime Pack**:
+The Git-tracked runtime bundle (`scripts/link-analyzer/`) containing the `link-architecture-investigator` instructions, report template, and `analyze_bundles.py` helper shipped into isolated production releases (overridable via `LINK_ANALYZER_SKILL_DIR`).
+_Avoid_: Local skill copy, `.agents` folder

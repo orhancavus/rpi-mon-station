@@ -33,6 +33,7 @@ import { APP_VERSION } from "@/lib/version";
 import type { AppEnvironment } from "@/lib/runtime-paths";
 import { cleanupCacheBustParams } from "@/lib/client-refresh";
 import { SecurityCheckTab } from "./SecurityCheckTab";
+import { LinkAnalyzerTab } from "./LinkAnalyzerTab";
 import { NetworkScansTab } from "./NetworkScansTab";
 import { PowerScheduleTab } from "./PowerScheduleTab";
 import { ReleaseHistoryTab } from "./ReleaseHistoryTab";
@@ -502,6 +503,23 @@ function renderSubTabIcon(tab: ActiveTab, className = "w-4 h-4 shrink-0") {
           <path d="M7.76 16.24a6 6 0 0 1 0-8.49" />
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
           <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
+        </svg>
+      );
+    case "link-analyzer":
+      return (
+        <svg
+          className={`${className} text-sky-500`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+          <path d="M11 7a4 4 0 0 1 4 4" />
         </svg>
       );
     case "power-schedule":
@@ -6316,6 +6334,11 @@ export function RaspberryPiStats({
       {/* TAB 5: LOCAL NETWORK SCANS (ADMIN ONLY) */}
       {activeTab === "network-scans" && isAdmin && (
         <NetworkScansTab onUnauthorized={handleUnauthorizedSession} />
+      )}
+
+      {/* TAB 5B: LINK ANALYZER (ADMIN ONLY) */}
+      {activeTab === "link-analyzer" && isAdmin && (
+        <LinkAnalyzerTab onUnauthorized={handleUnauthorizedSession} />
       )}
 
       {/* TAB 6: POWER SCHEDULE (ADMIN ONLY) */}

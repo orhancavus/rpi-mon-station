@@ -7,6 +7,8 @@ export const RUNTIME_ENV_KEYS = [
   "RPI_STAT_DATA_DIR",
   "RPI_STAT_ENV",
   "NEXT_DIST_DIR",
+  "AGY_BIN",
+  "LINK_ANALYZER_SKILL_DIR",
 ] as const;
 
 function resolveDir(envValue: string | undefined, defaultSubdir: string): string {
@@ -75,6 +77,14 @@ export function getSecurityReportsDir(): string {
     return path.join(getDataDir(), "security-reports");
   }
   return path.join(/*turbopackIgnore: true*/ process.cwd(), "security-reports");
+}
+
+/**
+ * Directory for persisted Link Analyzer reports (`reports.json`).
+ * Always stored under `<getDataDir()>/link-analyses`.
+ */
+export function getLinkAnalysesDir(): string {
+  return path.join(getDataDir(), "link-analyses");
 }
 
 /**

@@ -4,6 +4,22 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.22.0] - 2026-12-14
+
+### Added
+- **Link Analyzer Tool (`Tools → Link Analyzer`):**
+  - Added an Admin-only **Link Analyzer** sub-tab (`app/components/LinkAnalyzerTab.tsx`, registered in `app/components/navigation.ts` and `app/components/RaspberryPiStats.tsx`) that investigates public HTTP/HTTPS web URLs using the `link-architecture-investigator` workflow and renders the resulting **Architecture Report** with Rendered/Raw Markdown toggle, Copy `.md`, Download `.md`, Re-analyze, Delete, and up to 20 persisted reports.
+  - Added asynchronous single-concurrency job execution (`lib/link-analyzer.ts`, `app/api/link-analyzer/route.ts`, `app/api/link-analyzer/[id]/route.ts`, enforced in `proxy.ts`) invoking local `agy --print --output-format stream-json` inside an ephemeral scratch directory with sanitized environment variables, DNS/IP SSRF blocking, prompt-injection isolation for optional focus notes, live step progress streaming, a 5-minute timeout with process-group cancellation, and automatic recovery for interrupted jobs across restarts.
+  - Added Git-tracked **Skill Runtime Pack** (`scripts/link-analyzer/`) containing `SKILL.md`, `references/report-template.md`, and `scripts/analyze_bundles.py` so isolated `/opt/rpi_stat/current` releases stay self-contained (with optional `AGY_BIN` and `LINK_ANALYZER_SKILL_DIR` overrides in `lib/runtime-paths.ts` and `.env.example`).
+  - Added client-side **Mermaid Diagram** renderer (`app/components/MermaidDiagram.tsx`, dynamic `mermaid` import in strict mode with `htmlLabels: false`, sanitized DOM SVG mounting with zero `dangerouslySetInnerHTML`, Light/Dark theme tracking, Code/Diagram toggle, Copy button, and raw fallback).
+  - Updated `GLOSSARY.md` with canonical Link Analysis domain terms and recorded architectural decision record `docs/adr/0002-link-analyzer-async-agy-execution.md`.
+
+### Changed
+- **Richer Markdown Report Rendering (`app/components/MarkdownReport.tsx`):**
+  - Extended `MarkdownReport` to parse and render fenced code blocks (with syntax-labeled copyable code blocks and visual Mermaid diagrams), blockquotes, and ordered lists alongside existing headings, tables, status badges, and unordered lists.
+- **ESLint Isolated Build Ignore (`eslint.config.mjs`):**
+  - Added `.next-*/**` to ESLint global ignores so isolated `.next-dev` builds do not interfere with `npm run lint`.
+
 ## [1.21.1] - 2026-12-10
 
 ### Added
