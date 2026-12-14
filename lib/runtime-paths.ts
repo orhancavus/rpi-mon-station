@@ -8,6 +8,7 @@ export const RUNTIME_ENV_KEYS = [
   "RPI_STAT_ENV",
   "NEXT_DIST_DIR",
   "AGY_BIN",
+  "BWRAP_BIN",
   "LINK_ANALYZER_SKILL_DIR",
 ] as const;
 
@@ -85,6 +86,13 @@ export function getSecurityReportsDir(): string {
  */
 export function getLinkAnalysesDir(): string {
   return path.join(getDataDir(), "link-analyses");
+}
+
+/**
+ * File path for persisted authentication lockout state (`auth-rate-limit.json`).
+ */
+export function getAuthRateLimitPath(): string {
+  return path.join(getDataDir(), "auth-rate-limit.json");
 }
 
 /**

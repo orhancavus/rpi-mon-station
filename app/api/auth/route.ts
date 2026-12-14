@@ -81,12 +81,17 @@ export async function POST(request: NextRequest) {
     const rateLimit = authRateLimiter.check(clientIp);
     if (!rateLimit.allowed) {
       console.warn(
-        `[auth] Rate limit (${rateLimit.scope}) exceeded for IP ${clientIp}; retry after ${rateLimit.retryAfterSeconds}s`
+        `[auth] Rate limit (${rateLimit.scope}/${rateLimit.tier}) exceeded for IP ${clientIp}; retry after ${rateLimit.retryAfterSeconds}s`
       );
+      const errorMessage =
+        rateLimit.tier === "daily"
+          ? "Maximum daily unsuccessful login attempts (20) reached. Login is blocked for the rest of the day."
+          : `Too many failed login attempts. Login is temporarily blocked for 5 minutes (try again in ${rateLimit.retryAfterSeconds} seconds).`;
       return NextResponse.json(
         {
-          error: `Too many authentication attempts. Please try again in ${rateLimit.retryAfterSeconds} seconds.`,
+          error: errorMessage,
           retryAfterSeconds: rateLimit.retryAfterSeconds,
+          lockoutTier: rateLimit.tier,
         },
         {
           status: 429,

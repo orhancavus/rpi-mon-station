@@ -1,4 +1,11 @@
+import crypto from "crypto";
+import fs from "fs";
+import fsPromises from "fs/promises";
+import path from "path";
+import { getAuthRateLimitPath } from "./runtime-paths";
+
 export type RateLimitScope = "ip" | "global";
+export type RateLimitTier = "short" | "daily";
 
 export type RateLimitCheckResult =
   | { allowed: true }
@@ -6,39 +13,59 @@ export type RateLimitCheckResult =
       allowed: false;
       retryAfterSeconds: number;
       scope: RateLimitScope;
+      tier: RateLimitTier;
     };
 
 export type AuthRateLimiterOptions = {
-  windowMs?: number;
-  ipFreeAttempts?: number;
-  ipMaxFailuresPerWindow?: number;
-  ipBaseBackoffMs?: number;
-  ipMaxBackoffMs?: number;
-  globalBackoffThreshold?: number;
-  globalMaxFailuresPerWindow?: number;
-  globalBaseBackoffMs?: number;
-  globalMaxBackoffMs?: number;
+  /** Failed attempts from one IP before triggering the short lockout (default: 10). */
+  ipShortLockoutThreshold?: number;
+  /** Duration of the short per-IP lockout in ms (default: 5 minutes). */
+  ipShortLockoutMs?: number;
+  /** Total failed attempts from one IP in a calendar day before blocking for the rest of the day (default: 20). */
+  ipDailyMaxFailures?: number;
+  /** Global failed attempts across all IPs before triggering a short global lockout (default: 25). */
+  globalShortLockoutThreshold?: number;
+  /** Duration of the short global lockout in ms (default: 5 minutes). */
+  globalShortLockoutMs?: number;
+  /** Total global failed attempts across all IPs in a calendar day before blocking for the rest of the day (default: 50). */
+  globalDailyMaxFailures?: number;
   maxTrackedIps?: number;
+  /** Override persistence file path, or pass `null` to disable disk persistence (e.g. in tests). */
+  persistPath?: string | null;
   now?: () => number;
 };
 
 type IpRateLimitEntry = {
-  consecutiveFailures: number;
-  windowFailures: number;
-  windowStart: number;
+  dayKey: string;
+  dailyFailures: number;
+  burstFailures: number;
   blockedUntil: number;
+  blockTier: RateLimitTier | null;
   lastSeen: number;
 };
 
-const DEFAULT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const DEFAULT_IP_FREE_ATTEMPTS = 3;
-const DEFAULT_IP_MAX_FAILURES_PER_WINDOW = 10;
-const DEFAULT_IP_BASE_BACKOFF_MS = 2_000; // 2s
-const DEFAULT_IP_MAX_BACKOFF_MS = 15 * 60 * 1000; // 15 minutes
-const DEFAULT_GLOBAL_BACKOFF_THRESHOLD = 10;
-const DEFAULT_GLOBAL_MAX_FAILURES_PER_WINDOW = 25;
-const DEFAULT_GLOBAL_BASE_BACKOFF_MS = 2_000; // 2s
-const DEFAULT_GLOBAL_MAX_BACKOFF_MS = 5 * 60 * 1000; // 5 minutes
+type GlobalRateLimitState = {
+  dayKey: string;
+  dailyFailures: number;
+  burstFailures: number;
+  blockedUntil: number;
+  blockTier: RateLimitTier | null;
+};
+
+type PersistedRateLimitPayload = {
+  version: 2;
+  global: GlobalRateLimitState;
+  ips: Record<string, IpRateLimitEntry>;
+};
+
+const DEFAULT_IP_SHORT_LOCKOUT_THRESHOLD = 10;
+const DEFAULT_IP_SHORT_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_IP_DAILY_MAX_FAILURES = 20;
+
+const DEFAULT_GLOBAL_SHORT_LOCKOUT_THRESHOLD = 25;
+const DEFAULT_GLOBAL_SHORT_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_GLOBAL_DAILY_MAX_FAILURES = 50;
+
 const DEFAULT_MAX_TRACKED_IPS = 1_000;
 const MAX_IP_LENGTH = 64;
 
@@ -49,6 +76,26 @@ function normalizeIp(raw: string): string {
     .replace(/^::ffff:/, "");
   if (!cleaned) return "unknown";
   return cleaned.slice(0, MAX_IP_LENGTH);
+}
+
+/**
+ * Returns the local calendar day key (`YYYY-MM-DD`) for a given timestamp.
+ */
+function getLocalDayKey(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Returns the epoch timestamp (ms) for 00:00:00.000 of the next local calendar day.
+ */
+function getNextLocalMidnightMs(timestampMs: number): number {
+  const d = new Date(timestampMs);
+  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0);
+  return next.getTime();
 }
 
 /**
@@ -79,64 +126,157 @@ export function extractClientIp(headers: Pick<Headers, "get">): string {
 }
 
 export class AuthRateLimiter {
-  private readonly windowMs: number;
-  private readonly ipFreeAttempts: number;
-  private readonly ipMaxFailuresPerWindow: number;
-  private readonly ipBaseBackoffMs: number;
-  private readonly ipMaxBackoffMs: number;
-  private readonly globalBackoffThreshold: number;
-  private readonly globalMaxFailuresPerWindow: number;
-  private readonly globalBaseBackoffMs: number;
-  private readonly globalMaxBackoffMs: number;
+  private readonly ipShortLockoutThreshold: number;
+  private readonly ipShortLockoutMs: number;
+  private readonly ipDailyMaxFailures: number;
+  private readonly globalShortLockoutThreshold: number;
+  private readonly globalShortLockoutMs: number;
+  private readonly globalDailyMaxFailures: number;
   private readonly maxTrackedIps: number;
+  private readonly persistPath: string | null;
   private readonly now: () => number;
 
   private readonly ipEntries = new Map<string, IpRateLimitEntry>();
-  private globalFailureTimestamps: number[] = [];
-  private globalBlockedUntil = 0;
+  private globalState: GlobalRateLimitState;
+  private loaded = false;
+  private persistQueue: Promise<void> = Promise.resolve();
 
   constructor(options: AuthRateLimiterOptions = {}) {
-    this.windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
-    this.ipFreeAttempts = options.ipFreeAttempts ?? DEFAULT_IP_FREE_ATTEMPTS;
-    this.ipMaxFailuresPerWindow =
-      options.ipMaxFailuresPerWindow ?? DEFAULT_IP_MAX_FAILURES_PER_WINDOW;
-    this.ipBaseBackoffMs =
-      options.ipBaseBackoffMs ?? DEFAULT_IP_BASE_BACKOFF_MS;
-    this.ipMaxBackoffMs = options.ipMaxBackoffMs ?? DEFAULT_IP_MAX_BACKOFF_MS;
-    this.globalBackoffThreshold =
-      options.globalBackoffThreshold ?? DEFAULT_GLOBAL_BACKOFF_THRESHOLD;
-    this.globalMaxFailuresPerWindow =
-      options.globalMaxFailuresPerWindow ??
-      DEFAULT_GLOBAL_MAX_FAILURES_PER_WINDOW;
-    this.globalBaseBackoffMs =
-      options.globalBaseBackoffMs ?? DEFAULT_GLOBAL_BASE_BACKOFF_MS;
-    this.globalMaxBackoffMs =
-      options.globalMaxBackoffMs ?? DEFAULT_GLOBAL_MAX_BACKOFF_MS;
+    this.ipShortLockoutThreshold =
+      options.ipShortLockoutThreshold ?? DEFAULT_IP_SHORT_LOCKOUT_THRESHOLD;
+    this.ipShortLockoutMs =
+      options.ipShortLockoutMs ?? DEFAULT_IP_SHORT_LOCKOUT_MS;
+    this.ipDailyMaxFailures =
+      options.ipDailyMaxFailures ?? DEFAULT_IP_DAILY_MAX_FAILURES;
+    this.globalShortLockoutThreshold =
+      options.globalShortLockoutThreshold ??
+      DEFAULT_GLOBAL_SHORT_LOCKOUT_THRESHOLD;
+    this.globalShortLockoutMs =
+      options.globalShortLockoutMs ?? DEFAULT_GLOBAL_SHORT_LOCKOUT_MS;
+    this.globalDailyMaxFailures =
+      options.globalDailyMaxFailures ?? DEFAULT_GLOBAL_DAILY_MAX_FAILURES;
     this.maxTrackedIps = options.maxTrackedIps ?? DEFAULT_MAX_TRACKED_IPS;
+    this.persistPath =
+      options.persistPath === undefined
+        ? getAuthRateLimitPath()
+        : options.persistPath;
     this.now = options.now ?? (() => Date.now());
+    this.globalState = {
+      dayKey: getLocalDayKey(this.now()),
+      dailyFailures: 0,
+      burstFailures: 0,
+      blockedUntil: 0,
+      blockTier: null,
+    };
   }
 
-  private pruneGlobal(currentTime: number): void {
-    const cutoff = currentTime - this.windowMs;
-    if (this.globalFailureTimestamps.length === 0) return;
-    let firstValidIdx = 0;
-    while (
-      firstValidIdx < this.globalFailureTimestamps.length &&
-      this.globalFailureTimestamps[firstValidIdx] <= cutoff
+  private ensureLoaded(): void {
+    if (this.loaded) return;
+    this.loaded = true;
+    if (!this.persistPath) return;
+
+    try {
+      const raw = fs.readFileSync(this.persistPath, "utf8");
+      const parsed = JSON.parse(raw) as Partial<PersistedRateLimitPayload>;
+      if (parsed?.version !== 2) return;
+
+      const currentTime = this.now();
+      const today = getLocalDayKey(currentTime);
+
+      if (parsed.global && parsed.global.dayKey === today) {
+        this.globalState = {
+          dayKey: today,
+          dailyFailures: Math.max(0, Number(parsed.global.dailyFailures) || 0),
+          burstFailures: Math.max(0, Number(parsed.global.burstFailures) || 0),
+          blockedUntil: Math.max(0, Number(parsed.global.blockedUntil) || 0),
+          blockTier:
+            parsed.global.blockTier === "daily" ||
+            parsed.global.blockTier === "short"
+              ? parsed.global.blockTier
+              : null,
+        };
+      }
+
+      if (parsed.ips && typeof parsed.ips === "object") {
+        for (const [ip, entry] of Object.entries(parsed.ips)) {
+          if (!entry || entry.dayKey !== today) continue;
+          this.ipEntries.set(normalizeIp(ip), {
+            dayKey: today,
+            dailyFailures: Math.max(0, Number(entry.dailyFailures) || 0),
+            burstFailures: Math.max(0, Number(entry.burstFailures) || 0),
+            blockedUntil: Math.max(0, Number(entry.blockedUntil) || 0),
+            blockTier:
+              entry.blockTier === "daily" || entry.blockTier === "short"
+                ? entry.blockTier
+                : null,
+            lastSeen: Number(entry.lastSeen) || currentTime,
+          });
+        }
+        this.pruneIpEntries(today, currentTime);
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== "ENOENT") {
+        console.error("[auth] Failed to load persisted rate-limit state:", err);
+      }
+    }
+  }
+
+  private schedulePersist(): void {
+    if (!this.persistPath) return;
+    const targetPath = this.persistPath;
+    const ipsRecord: Record<string, IpRateLimitEntry> = {};
+    for (const [ip, entry] of this.ipEntries.entries()) {
+      ipsRecord[ip] = { ...entry };
+    }
+    const payload: PersistedRateLimitPayload = {
+      version: 2,
+      global: { ...this.globalState },
+      ips: ipsRecord,
+    };
+
+    this.persistQueue = this.persistQueue
+      .catch(() => {
+        // Keep queue alive after a prior write error
+      })
+      .then(async () => {
+        await fsPromises.mkdir(path.dirname(targetPath), { recursive: true });
+        const tmpPath = `${targetPath}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+        await fsPromises.writeFile(
+          tmpPath,
+          JSON.stringify(payload, null, 2),
+          { encoding: "utf8", mode: 0o600 }
+        );
+        await fsPromises.rename(tmpPath, targetPath);
+      })
+      .catch((err) => {
+        console.error("[auth] Failed to persist rate-limit state:", err);
+      });
+  }
+
+  private syncGlobalDay(today: string, currentTime: number): void {
+    if (this.globalState.dayKey !== today) {
+      this.globalState = {
+        dayKey: today,
+        dailyFailures: 0,
+        burstFailures: 0,
+        blockedUntil: 0,
+        blockTier: null,
+      };
+      return;
+    }
+    if (
+      this.globalState.blockTier === "short" &&
+      currentTime >= this.globalState.blockedUntil
     ) {
-      firstValidIdx++;
-    }
-    if (firstValidIdx > 0) {
-      this.globalFailureTimestamps =
-        this.globalFailureTimestamps.slice(firstValidIdx);
+      this.globalState.blockedUntil = 0;
+      this.globalState.blockTier = null;
     }
   }
 
-  private pruneIpEntries(currentTime: number): void {
+  private pruneIpEntries(today: string, currentTime: number): void {
     for (const [key, entry] of this.ipEntries.entries()) {
-      const windowExpired = currentTime - entry.windowStart >= this.windowMs;
-      const backoffExpired = currentTime >= entry.blockedUntil;
-      if (windowExpired && backoffExpired) {
+      if (entry.dayKey !== today && currentTime >= entry.blockedUntil) {
         this.ipEntries.delete(key);
       }
     }
@@ -149,48 +289,42 @@ export class AuthRateLimiter {
   }
 
   check(rawIp: string): RateLimitCheckResult {
+    this.ensureLoaded();
     const currentTime = this.now();
+    const today = getLocalDayKey(currentTime);
     const ip = normalizeIp(rawIp);
 
-    this.pruneGlobal(currentTime);
+    this.syncGlobalDay(today, currentTime);
 
     let ipBlockedUntil = 0;
+    let ipTier: RateLimitTier | null = null;
     const entry = this.ipEntries.get(ip);
     if (entry) {
-      const windowExpired = currentTime - entry.windowStart >= this.windowMs;
-      if (windowExpired && currentTime >= entry.blockedUntil) {
+      if (entry.dayKey !== today && currentTime >= entry.blockedUntil) {
         this.ipEntries.delete(ip);
       } else {
-        if (entry.blockedUntil > currentTime) {
-          ipBlockedUntil = entry.blockedUntil;
+        if (entry.blockTier === "short" && currentTime >= entry.blockedUntil) {
+          entry.blockedUntil = 0;
+          entry.blockTier = null;
         }
-        if (
-          !windowExpired &&
-          entry.windowFailures >= this.ipMaxFailuresPerWindow
-        ) {
-          ipBlockedUntil = Math.max(
-            ipBlockedUntil,
-            entry.windowStart + this.windowMs
-          );
+        if (entry.blockedUntil > currentTime && entry.blockTier) {
+          ipBlockedUntil = entry.blockedUntil;
+          ipTier = entry.blockTier;
         }
       }
     }
 
-    let globalBlockedUntil =
-      this.globalBlockedUntil > currentTime ? this.globalBlockedUntil : 0;
-    if (
-      this.globalFailureTimestamps.length >= this.globalMaxFailuresPerWindow
-    ) {
-      const oldest = this.globalFailureTimestamps[0];
-      globalBlockedUntil = Math.max(
-        globalBlockedUntil,
-        oldest + this.windowMs
-      );
-    }
+    const globalBlockedUntil =
+      this.globalState.blockedUntil > currentTime && this.globalState.blockTier
+        ? this.globalState.blockedUntil
+        : 0;
+    const globalTier = globalBlockedUntil > 0 ? this.globalState.blockTier : null;
 
     if (ipBlockedUntil > currentTime || globalBlockedUntil > currentTime) {
       const useGlobal = globalBlockedUntil > ipBlockedUntil;
       const blockedUntil = useGlobal ? globalBlockedUntil : ipBlockedUntil;
+      const tier: RateLimitTier =
+        (useGlobal ? globalTier : ipTier) ?? "short";
       const retryAfterSeconds = Math.max(
         1,
         Math.ceil((blockedUntil - currentTime) / 1000)
@@ -199,6 +333,7 @@ export class AuthRateLimiter {
         allowed: false,
         retryAfterSeconds,
         scope: useGlobal ? "global" : "ip",
+        tier,
       };
     }
 
@@ -206,90 +341,113 @@ export class AuthRateLimiter {
   }
 
   recordFailure(rawIp: string): void {
+    this.ensureLoaded();
     const currentTime = this.now();
+    const today = getLocalDayKey(currentTime);
     const ip = normalizeIp(rawIp);
 
-    // 1. Update per-IP failure state & exponential backoff
+    // 1. Update per-IP counters (10 attempts -> 5m lockout; 20 daily attempts -> blocked for rest of day)
     let entry = this.ipEntries.get(ip);
-    if (!entry) {
+    if (!entry || entry.dayKey !== today) {
       entry = {
-        consecutiveFailures: 0,
-        windowFailures: 0,
-        windowStart: currentTime,
+        dayKey: today,
+        dailyFailures: 0,
+        burstFailures: 0,
         blockedUntil: 0,
+        blockTier: null,
         lastSeen: currentTime,
       };
-    } else if (currentTime - entry.windowStart >= this.windowMs) {
-      entry.windowFailures = 0;
-      entry.windowStart = currentTime;
-      if (currentTime >= entry.blockedUntil) {
-        entry.consecutiveFailures = 0;
-      }
+    } else if (
+      entry.blockTier === "short" &&
+      currentTime >= entry.blockedUntil
+    ) {
+      entry.blockedUntil = 0;
+      entry.blockTier = null;
     }
 
-    entry.consecutiveFailures += 1;
-    entry.windowFailures += 1;
+    entry.dailyFailures += 1;
+    entry.burstFailures += 1;
     entry.lastSeen = currentTime;
 
-    if (entry.consecutiveFailures >= this.ipFreeAttempts) {
-      const exponent = entry.consecutiveFailures - this.ipFreeAttempts;
-      const backoffMs = Math.min(
-        this.ipMaxBackoffMs,
-        this.ipBaseBackoffMs * Math.pow(2, exponent)
-      );
-      entry.blockedUntil = Math.max(entry.blockedUntil, currentTime + backoffMs);
-    }
-
-    if (entry.windowFailures >= this.ipMaxFailuresPerWindow) {
+    if (entry.dailyFailures >= this.ipDailyMaxFailures) {
       entry.blockedUntil = Math.max(
         entry.blockedUntil,
-        entry.windowStart + this.windowMs
+        getNextLocalMidnightMs(currentTime)
       );
+      entry.blockTier = "daily";
+      entry.burstFailures = 0;
+    } else if (entry.burstFailures >= this.ipShortLockoutThreshold) {
+      entry.blockedUntil = Math.max(
+        entry.blockedUntil,
+        currentTime + this.ipShortLockoutMs
+      );
+      entry.blockTier = "short";
+      entry.burstFailures = 0;
     }
 
     // Re-insert so Map iteration order reflects most-recently-seen entries
     this.ipEntries.delete(ip);
     this.ipEntries.set(ip, entry);
-    this.pruneIpEntries(currentTime);
+    this.pruneIpEntries(today, currentTime);
 
-    // 2. Update global failure sliding window & exponential backoff
-    this.pruneGlobal(currentTime);
-    this.globalFailureTimestamps.push(currentTime);
+    // 2. Update global counters (distributed brute-force protection)
+    this.syncGlobalDay(today, currentTime);
+    this.globalState.dailyFailures += 1;
+    this.globalState.burstFailures += 1;
 
-    const globalCount = this.globalFailureTimestamps.length;
-    if (globalCount >= this.globalMaxFailuresPerWindow) {
-      const oldest = this.globalFailureTimestamps[0];
-      this.globalBlockedUntil = Math.max(
-        this.globalBlockedUntil,
-        oldest + this.windowMs
+    if (this.globalState.dailyFailures >= this.globalDailyMaxFailures) {
+      this.globalState.blockedUntil = Math.max(
+        this.globalState.blockedUntil,
+        getNextLocalMidnightMs(currentTime)
       );
-    } else if (globalCount >= this.globalBackoffThreshold) {
-      const exponent = globalCount - this.globalBackoffThreshold;
-      const backoffMs = Math.min(
-        this.globalMaxBackoffMs,
-        this.globalBaseBackoffMs * Math.pow(2, exponent)
+      this.globalState.blockTier = "daily";
+      this.globalState.burstFailures = 0;
+    } else if (
+      this.globalState.burstFailures >= this.globalShortLockoutThreshold
+    ) {
+      this.globalState.blockedUntil = Math.max(
+        this.globalState.blockedUntil,
+        currentTime + this.globalShortLockoutMs
       );
-      this.globalBlockedUntil = Math.max(
-        this.globalBlockedUntil,
-        currentTime + backoffMs
-      );
+      this.globalState.blockTier = "short";
+      this.globalState.burstFailures = 0;
     }
+
+    this.schedulePersist();
   }
 
   recordSuccess(rawIp: string): void {
+    this.ensureLoaded();
     const ip = normalizeIp(rawIp);
-    this.ipEntries.delete(ip);
-    this.globalBlockedUntil = 0;
+    const hadIp = this.ipEntries.delete(ip);
+    let changed = hadIp;
+    if (this.globalState.blockTier === "short") {
+      this.globalState.blockedUntil = 0;
+      this.globalState.blockTier = null;
+      this.globalState.burstFailures = 0;
+      changed = true;
+    }
+    if (changed) {
+      this.schedulePersist();
+    }
   }
 
   getTrackedIpCount(): number {
+    this.ensureLoaded();
     return this.ipEntries.size;
   }
 
   reset(): void {
     this.ipEntries.clear();
-    this.globalFailureTimestamps = [];
-    this.globalBlockedUntil = 0;
+    this.globalState = {
+      dayKey: getLocalDayKey(this.now()),
+      dailyFailures: 0,
+      burstFailures: 0,
+      blockedUntil: 0,
+      blockTier: null,
+    };
+    this.loaded = true;
+    this.schedulePersist();
   }
 }
 

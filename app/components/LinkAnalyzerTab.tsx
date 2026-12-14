@@ -429,7 +429,7 @@ export function LinkAnalyzerTab({ onUnauthorized }: LinkAnalyzerTabProps) {
               <code className="font-mono px-1 py-0.5 rounded bg-white/70 dark:bg-zinc-900/80 text-zinc-800 dark:text-zinc-200">
                 link-architecture-investigator
               </code>{" "}
-              workflow asynchronously via local{" "}
+              workflow asynchronously via bubblewrap-sandboxed{" "}
               <code className="font-mono px-1 py-0.5 rounded bg-white/70 dark:bg-zinc-900/80 text-zinc-800 dark:text-zinc-200">
                 agy
               </code>{" "}
@@ -462,7 +462,7 @@ export function LinkAnalyzerTab({ onUnauthorized }: LinkAnalyzerTabProps) {
             {isLoading
               ? "Checking runtime..."
               : runtimeReady
-                ? "agy Runtime Ready"
+                ? "agy + bwrap Ready"
                 : "Runtime Unavailable"}
           </span>
         </div>

@@ -40,6 +40,7 @@ export type LinkAnalysisReport = {
 export type LinkAnalyzerAvailability = {
   available: boolean;
   agyDetected: boolean;
+  bwrapDetected: boolean;
   skillPackDetected: boolean;
   reason?: string;
 };
@@ -349,6 +350,7 @@ async function isValidSkillPackDir(dirPath: string): Promise<boolean> {
 
 type ResolvedRuntime = {
   agyPath: string | null;
+  bwrapPath: string | null;
   skillDir: string | null;
 };
 
@@ -368,6 +370,21 @@ async function resolveRuntimeDependencies(): Promise<ResolvedRuntime> {
   for (const candidate of agyCandidates) {
     if (await isExecutableFile(candidate)) {
       agyPath = candidate;
+      break;
+    }
+  }
+
+  const bwrapCandidates: string[] = [];
+  const explicitBwrap = process.env.BWRAP_BIN?.trim();
+  if (explicitBwrap) {
+    bwrapCandidates.push(explicitBwrap);
+  }
+  bwrapCandidates.push("/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap");
+
+  let bwrapPath: string | null = null;
+  for (const candidate of bwrapCandidates) {
+    if (await isExecutableFile(candidate)) {
+      bwrapPath = candidate;
       break;
     }
   }
@@ -395,18 +412,20 @@ async function resolveRuntimeDependencies(): Promise<ResolvedRuntime> {
     }
   }
 
-  return { agyPath, skillDir };
+  return { agyPath, bwrapPath, skillDir };
 }
 
 export async function checkLinkAnalyzerAvailability(): Promise<LinkAnalyzerAvailability> {
-  const { agyPath, skillDir } = await resolveRuntimeDependencies();
+  const { agyPath, bwrapPath, skillDir } = await resolveRuntimeDependencies();
   const agyDetected = Boolean(agyPath);
+  const bwrapDetected = Boolean(bwrapPath);
   const skillPackDetected = Boolean(skillDir);
 
-  if (agyDetected && skillPackDetected) {
+  if (agyDetected && bwrapDetected && skillPackDetected) {
     return {
       available: true,
       agyDetected: true,
+      bwrapDetected: true,
       skillPackDetected: true,
     };
   }
@@ -415,6 +434,11 @@ export async function checkLinkAnalyzerAvailability(): Promise<LinkAnalyzerAvail
   if (!agyDetected) {
     reasons.push(
       "Antigravity CLI (`agy`) was not found. Install it or set AGY_BIN in the environment."
+    );
+  }
+  if (!bwrapDetected) {
+    reasons.push(
+      "Bubblewrap (`bwrap`) was not found. Install it (`sudo apt install bubblewrap`) or set BWRAP_BIN."
     );
   }
   if (!skillPackDetected) {
@@ -426,9 +450,95 @@ export async function checkLinkAnalyzerAvailability(): Promise<LinkAnalyzerAvail
   return {
     available: false,
     agyDetected,
+    bwrapDetected,
     skillPackDetected,
     reason: reasons.join(" "),
   };
+}
+
+async function buildBwrapArgs(options: {
+  agyPath: string;
+  agyArgs: string[];
+  skillDir: string;
+  tempDir: string;
+  homeDir: string;
+}): Promise<string[]> {
+  const args: string[] = ["--ro-bind", "/usr", "/usr"];
+
+  // Mirror top-level /bin, /lib, /lib64, /sbin as symlinks or read-only binds
+  for (const sysPath of ["/bin", "/lib", "/lib64", "/sbin"]) {
+    try {
+      const stat = await fs.lstat(sysPath);
+      if (stat.isSymbolicLink()) {
+        const target = await fs.readlink(sysPath);
+        args.push("--symlink", target, sysPath);
+      } else if (stat.isDirectory()) {
+        args.push("--ro-bind", sysPath, sysPath);
+      }
+    } catch {
+      // Skip absent paths (e.g. /lib64 on arm64 Debian)
+    }
+  }
+
+  // Minimal /etc entries for TLS, DNS, and user/group resolution (excludes /etc/shadow, sudoers, app configs)
+  for (const etcPath of [
+    "/etc/ssl",
+    "/etc/ca-certificates",
+    "/etc/resolv.conf",
+    "/etc/hosts",
+    "/etc/nsswitch.conf",
+    "/etc/passwd",
+    "/etc/group",
+    "/etc/localtime",
+    "/etc/alternatives",
+  ]) {
+    args.push("--ro-bind-try", etcPath, etcPath);
+  }
+
+  const agyStateDir = path.join(options.homeDir, ".gemini", "antigravity-cli");
+  await fs.mkdir(agyStateDir, { recursive: true });
+
+  args.push(
+    "--proc",
+    "/proc",
+    "--dev",
+    "/dev",
+    "--tmpfs",
+    "/tmp",
+    "--tmpfs",
+    options.homeDir,
+    "--bind",
+    agyStateDir,
+    agyStateDir
+  );
+
+  // Bind the agy binary read-only (plus its symlink target if different)
+  const resolvedAgy = await fs
+    .realpath(options.agyPath)
+    .catch(() => options.agyPath);
+  args.push("--ro-bind", resolvedAgy, resolvedAgy);
+  if (resolvedAgy !== options.agyPath) {
+    args.push("--ro-bind", options.agyPath, options.agyPath);
+  }
+
+  args.push(
+    "--ro-bind",
+    options.skillDir,
+    options.skillDir,
+    "--bind",
+    options.tempDir,
+    options.tempDir,
+    "--chdir",
+    options.tempDir,
+    "--unshare-pid",
+    "--die-with-parent",
+    "--new-session",
+    "--",
+    options.agyPath,
+    ...options.agyArgs
+  );
+
+  return args;
 }
 
 function buildSanitizedAgyEnv(agyPath: string): NodeJS.ProcessEnv {
@@ -888,8 +998,8 @@ export async function startLinkAnalysisJob(options: {
 
   const focusNote = sanitizeFocusNote(options.focusNote);
 
-  const { agyPath, skillDir } = await resolveRuntimeDependencies();
-  if (!agyPath || !skillDir) {
+  const { agyPath, bwrapPath, skillDir } = await resolveRuntimeDependencies();
+  if (!agyPath || !bwrapPath || !skillDir) {
     const availability = await checkLinkAnalyzerAvailability();
     throw new LinkAnalyzerUnavailableError(
       availability.reason ||
@@ -933,7 +1043,7 @@ export async function startLinkAnalysisJob(options: {
     currentStep: "Starting Link Analysis Job with agy",
   };
 
-  const args = [
+  const agyArgs = [
     "-p",
     prompt,
     "--output-format",
@@ -946,9 +1056,19 @@ export async function startLinkAnalysisJob(options: {
     `${AGY_PRINT_TIMEOUT_SECONDS}s`,
   ];
 
-  const child = spawn(/*turbopackIgnore: true*/ agyPath, args, {
+  const sanitizedEnv = buildSanitizedAgyEnv(agyPath);
+  const homeDir = sanitizedEnv.HOME || os.homedir();
+  const bwrapArgs = await buildBwrapArgs({
+    agyPath,
+    agyArgs,
+    skillDir,
+    tempDir,
+    homeDir,
+  });
+
+  const child = spawn(/*turbopackIgnore: true*/ bwrapPath, bwrapArgs, {
     cwd: tempDir,
-    env: buildSanitizedAgyEnv(agyPath),
+    env: sanitizedEnv,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });

@@ -4,6 +4,16 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.22.1] - 2026-12-14
+
+### Security
+- **Bubblewrap (`bwrap`) Sandboxing for Link Analyzer (`lib/link-analyzer.ts`, `lib/runtime-paths.ts`, `app/components/LinkAnalyzerTab.tsx`):**
+  - Wrapped every `agy` execution inside an OS-level `bwrap --unshare-pid --die-with-parent --new-session` filesystem and PID namespace sandbox with read-only `/usr` + minimal `/etc` TLS/DNS/NSS mounts, empty tmpfs `$HOME` and `/tmp`, read-only Skill Runtime Pack + `agy` binary, and read-write access restricted to `$HOME/.gemini/antigravity-cli` and the job's ephemeral temp directory (hiding `/var/lib/rpi_stat/.env`, `~/.ssh`, and host repositories).
+  - Fails closed (`bwrapDetected: false`) when `bwrap` is unavailable, adds optional `BWRAP_BIN` configuration (`.env.example`), updates the UI runtime badge (`agy + bwrap Ready`), and updates `docs/adr/0002-link-analyzer-async-agy-execution.md`.
+- **Tiered Login Lockout with Restart Persistence (`lib/rate-limit.ts`, `app/api/auth/route.ts`, `lib/runtime-paths.ts`):**
+  - Enforced a **5-minute lockout** (`HTTP 429`, `lockoutTier: "short"`, `Retry-After`) after **10 failed login attempts** from an IP, and a **full-day lockout** until local midnight (`lockoutTier: "daily"`) after **20 total unsuccessful attempts** in the same calendar day (alongside global distributed brute-force caps).
+  - Persisted lockout state atomically to `<RPI_STAT_DATA_DIR>/auth-rate-limit.json` (`0600`) so active daily bans survive server restarts.
+
 ## [1.22.0] - 2026-12-14
 
 ### Added
