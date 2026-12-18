@@ -4,6 +4,22 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.23.0] - 2026-12-18
+
+### Added
+- **Unified 4-Layer Accessibility Monitor (`Apps → Accessibility & Health`):**
+  - Upgraded `Apps → Health Checks` into a modular **Accessibility Monitor** (`app/components/AccessibilityTab.tsx`, registered in `app/components/navigation.ts` and wired into `app/components/RaspberryPiStats.tsx`) tracking end-to-end reachability across four **Connectivity Layers**: `Wi-Fi / LAN` (interface state, signal dBm, TX retries, gateway RTT/loss), `WAN / DNS` (external reachability, DNS resolution latency, resolvers), `Cloudflare Tunnel` (local `cloudflared` Prometheus HA connections, edge PoPs, error counts), and `Applications`.
+  - Added a 60-second background probe collector (`lib/accessibility.ts`, `lib/accessibility-shared.ts`, started from `instrumentation.ts`) persisting 24 hours of 1-minute samples, 7 days of hourly uptime rollups, and **Accessibility Incidents** with inferred root-cause layer and duration atomically to `<RPI_STAT_DATA_DIR>/accessibility-history.json` (`lib/runtime-paths.ts`).
+  - Added **Dual-Path App Probes** (`lib/health.ts`, `config/health-checks.example.json`) supporting an optional `localUrl` alongside public tunnel `url` per service so the dashboard isolates local app/container crashes from Cloudflare Tunnel or host network outages.
+  - Added authenticated `GET /api/accessibility` and Admin-only CSRF-protected `POST /api/accessibility` (`app/api/accessibility/route.ts`, enforced in `proxy.ts`) for live status and on-demand probe triggers.
+  - Added optional outbound incident/recovery alerts (**Telegram Bot API**, **ntfy.sh**, **Generic JSON Webhook**) and **Dead-Man's-Switch Heartbeat** support configured strictly via `.env` (`.env.example`).
+- **Zero-Disclosure Liveness Endpoint & External Canary (`app/api/ping/route.ts`, `scripts/external-canary/`):**
+  - Added `GET /api/ping` (exempted from cookie auth in `proxy.ts`, per-IP rate-limited, `NO_STORE_HEADERS`, optional constant-time `PING_TOKEN` bearer validation) returning only `{ ok, ts }` for off-device reachability probes.
+  - Added a zero-dependency Cloudflare Worker **External Canary** (`scripts/external-canary/worker.mjs`, `wrangler.toml.example`, `README.md`) running on a Cron Trigger with optional KV transition tracking and Telegram/ntfy/webhook/heartbeat notifications.
+- **Wi-Fi Self-Healing Watchdog & Domain Documentation:**
+  - Added `scripts/rpi-wifi-watchdog.sh` for safe, non-rebooting NetworkManager `wlan0` recovery on Wi-Fi-only Raspberry Pi hosts.
+  - Updated `GLOSSARY.md` with canonical Accessibility & Connectivity vocabulary and recorded `docs/adr/0003-accessibility-monitoring.md`.
+
 ## [1.22.1] - 2026-12-14
 
 ### Security
