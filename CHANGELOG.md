@@ -4,6 +4,12 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.23.2] - 2026-12-19
+
+### Added
+- **Safe Tunnel & Raspberry Pi Shutdown Script (`scripts/safe-shutdown.sh`):**
+  - Added an interactive and automation-ready shutdown helper that closes host `systemd` Cloudflare Tunnels (`cloudflared.service`), dynamically discovers and stops Docker `cloudflared` tunnel containers, stops `rpi-wifi-watchdog` and `rpi-stat.service` cleanly so persisted telemetry/accessibility history flushes on `SIGTERM`, gracefully stops remaining Docker containers with a configurable timeout (default `30s`), syncs filesystems, and runs `systemctl poweroff` (with `--dry-run`, `--stop-only`, `--reboot`, `--skip-docker-apps`, and `--yes` flags).
+
 ## [1.23.1] - 2026-12-18
 
 ### Added
