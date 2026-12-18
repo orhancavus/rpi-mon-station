@@ -4,6 +4,12 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.23.1] - 2026-12-18
+
+### Added
+- **End-to-End Accessibility Documentation (`docs/ACCESSIBILITY_MONITORING.md`):**
+  - Added an executive summary document covering the 4-layer **Connectivity Layers** architecture (with Mermaid flowchart), **Dual-Path App Probe** diagnostic matrix, 24h/7d uptime and **Accessibility Incident** persistence, `/api/ping` and Cloudflare Worker **External Canary** alerting, and Wi-Fi-only Raspberry Pi host resilience recommendations.
+
 ## [1.23.0] - 2026-12-18
 
 ### Added
