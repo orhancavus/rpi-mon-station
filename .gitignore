@@ -30,6 +30,7 @@ config/actions.json
 config/health-checks.json
 config/dashboard-layout.json
 !config/*.example.json
+scripts/external-canary/wrangler.toml
 
 # Logs
 logs

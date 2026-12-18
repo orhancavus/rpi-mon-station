@@ -15,8 +15,8 @@ import type {
   HistoryMetricKey,
   MetricsHistoryPayload,
 } from "@/lib/metrics-history-shared";
-import type { HealthCheckSummary, HealthStatus } from "@/lib/health";
-import { sanitizeHttpUrl } from "@/lib/url-validation";
+import type { HealthCheckSummary } from "@/lib/health";
+import type { ConnectivityStatus } from "@/lib/accessibility-shared";
 import type {
   ActionsSummary,
   RpiActionExecutionResult,
@@ -39,6 +39,7 @@ import { PowerScheduleTab } from "./PowerScheduleTab";
 import { ReleaseHistoryTab } from "./ReleaseHistoryTab";
 import { MetricSparkline } from "./MetricSparkline";
 import { TelemetryTrendsTab } from "./TelemetryTrendsTab";
+import { AccessibilityTab } from "./AccessibilityTab";
 import { PortletOrderModal } from "./PortletOrderModal";
 import { OnboardLedsPortlet } from "./OnboardLedsPortlet";
 import { useDashboardLayout } from "./useDashboardLayout";
@@ -698,8 +699,8 @@ export function RaspberryPiStats({
   const setHealthRefreshInterval = useCallback((nextInterval: number) => {
     healthIntervalStore.setIntervalMs(nextInterval);
   }, []);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [showConfigGuide, setShowConfigGuide] = useState<boolean>(false);
+  const [accessibilityRefreshSignal, setAccessibilityRefreshSignal] =
+    useState<number>(0);
 
   const mounted = useIsMounted();
   const { theme, setThemeMode, toggleTheme } = useTheme();
@@ -722,7 +723,6 @@ export function RaspberryPiStats({
     setActiveExecutionResult(null);
     setLastUpdated(null);
     setError(null);
-    setHealthError(null);
     setActionsError(null);
     setProfile({ ...DEFAULT_USER_PROFILE });
   }, []);
@@ -820,6 +820,7 @@ export function RaspberryPiStats({
   }, []);
 
   const fetchHealthChecks = useCallback(async () => {
+    setAccessibilityRefreshSignal((prev) => prev + 1);
     try {
       const res = await fetch("/api/health-checks", {
         cache: "no-store",
@@ -833,14 +834,43 @@ export function RaspberryPiStats({
       const freshHealth: HealthCheckSummary = await res.json();
       startHealthTransition(() => {
         setHealthData(freshHealth);
-        setHealthError(null);
       });
-    } catch (err) {
-      setHealthError(
-        err instanceof Error ? err.message : "Failed to run health checks"
-      );
+    } catch {
+      // AccessibilityTab surfaces detailed connectivity errors directly
     }
   }, [handleUnauthorizedSession]);
+
+  const handleAccessibilitySummaryChange = useCallback(
+    (summary: {
+      healthy: number;
+      total: number;
+      degraded: number;
+      unreachable: number;
+      overallStatus: ConnectivityStatus;
+    }) => {
+      setHealthData((prev) => ({
+        configPath: prev?.configPath ?? "health-checks.json",
+        configLastModified: prev?.configLastModified ?? null,
+        refreshIntervalMs: prev?.refreshIntervalMs ?? 30000,
+        checkedAt: new Date().toISOString(),
+        results: prev?.results ?? [],
+        summary: {
+          total: summary.total,
+          healthy: summary.healthy,
+          degraded: summary.degraded,
+          unhealthy: summary.unreachable,
+          disabled: Math.max(
+            0,
+            summary.total -
+              summary.healthy -
+              summary.degraded -
+              summary.unreachable
+          ),
+        },
+      }));
+    },
+    []
+  );
 
   const fetchActions = useCallback(async () => {
     try {
@@ -1069,7 +1099,6 @@ export function RaspberryPiStats({
     setActiveExecutionResult(null);
     setLastUpdated(null);
     setError(null);
-    setHealthError(null);
     setActionsError(null);
     try {
       const res = await fetch("/api/auth", {
@@ -1392,44 +1421,7 @@ export function RaspberryPiStats({
     return parts.join(" ");
   };
 
-  // Health badge style helper
-  const getHealthBadgeStyle = (status: HealthStatus) => {
-    switch (status) {
-      case "healthy":
-        return {
-          label: "Healthy",
-          dot: "bg-emerald-500 dark:bg-emerald-400 animate-pulse",
-          badge:
-            "bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/20",
-          cardBorder:
-            "border-zinc-200/90 dark:border-zinc-800 hover:border-emerald-500/40",
-        };
-      case "degraded":
-        return {
-          label: "Degraded",
-          dot: "bg-amber-500 dark:bg-amber-400 animate-pulse",
-          badge:
-            "bg-amber-500/15 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 dark:border-amber-500/20",
-          cardBorder: "border-amber-500/35 dark:border-amber-500/30",
-        };
-      case "unhealthy":
-        return {
-          label: "Unhealthy",
-          dot: "bg-rose-500 animate-ping",
-          badge:
-            "bg-rose-500/15 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/35 dark:border-rose-500/30",
-          cardBorder: "border-rose-500/40 dark:border-rose-500/40",
-        };
-      default:
-        return {
-          label: "Disabled",
-          dot: "bg-zinc-500",
-          badge:
-            "bg-zinc-500/15 dark:bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25 dark:border-zinc-500/20",
-          cardBorder: "border-zinc-200/90 dark:border-zinc-800 opacity-70",
-        };
-    }
-  };
+  // Health summary helper
 
   const allHealthy =
     healthData &&
@@ -5276,331 +5268,15 @@ export function RaspberryPiStats({
         />
       )}
 
-      {/* TAB 2: APPLICATION HEALTH CHECKS */}
+      {/* TAB 2: ACCESSIBILITY & APPLICATION HEALTH MONITOR */}
       {activeTab === "health" && (
-        <div className="space-y-6">
-          {healthError && (
-            <div className="p-4 rounded-xl bg-rose-500/15 dark:bg-rose-500/10 border border-rose-500/35 dark:border-rose-500/30 text-rose-700 dark:text-rose-400 text-sm flex items-center justify-between">
-              <span>Failed to fetch health checks: {healthError}</span>
-              <button
-                onClick={() => fetchHealthChecks()}
-                className="underline hover:text-rose-800 dark:hover:text-rose-300 ml-4 font-medium cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {healthData?.configError && (
-            <div className="p-4 rounded-xl bg-amber-500/15 dark:bg-amber-500/10 border border-amber-500/35 dark:border-amber-500/30 text-amber-800 dark:text-amber-400 text-xs font-mono">
-              {healthData.configError}
-            </div>
-          )}
-
-          {/* Health Overview Summary Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-xs">
-              <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Monitored Apps
-              </span>
-              <div className="mt-1 text-2xl font-extrabold font-mono text-zinc-900 dark:text-white">
-                {healthData ? healthData.summary.total : "--"}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-xs">
-              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                Healthy (Up)
-              </span>
-              <div className="mt-1 text-2xl font-extrabold font-mono text-emerald-700 dark:text-emerald-400">
-                {healthData ? healthData.summary.healthy : "--"}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-xs">
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                Degraded / Slow
-              </span>
-              <div className="mt-1 text-2xl font-extrabold font-mono text-amber-700 dark:text-amber-400">
-                {healthData ? healthData.summary.degraded : "--"}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-xs">
-              <span className="text-xs font-medium text-rose-700 dark:text-rose-400">
-                Unhealthy (Down)
-              </span>
-              <div className="mt-1 text-2xl font-extrabold font-mono text-rose-700 dark:text-rose-400">
-                {healthData ? healthData.summary.unhealthy : "--"}
-              </div>
-            </div>
-          </div>
-
-          {/* Configured Services Grid */}
-          {!healthData ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-pulse">
-              <div className="h-44 rounded-2xl bg-zinc-200 dark:bg-zinc-900" />
-              <div className="h-44 rounded-2xl bg-zinc-200 dark:bg-zinc-900" />
-            </div>
-          ) : healthData.results.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {healthData.results.map((service) => {
-                const style = getHealthBadgeStyle(service.status);
-                return (
-                  <div
-                    key={service.id}
-                    className={`rounded-2xl border bg-white dark:bg-zinc-900 p-6 shadow-xs flex flex-col justify-between transition-colors ${style.cardBorder}`}
-                  >
-                    <div>
-                      {/* Card Header */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                              {service.name}
-                            </h3>
-                            {service.tags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="px-2 py-0.5 text-[10px] font-mono rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200/70 dark:border-zinc-700/60"
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                          {service.description && (
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                              {service.description}
-                            </p>
-                          )}
-                        </div>
-
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border shrink-0 ${style.badge}`}
-                        >
-                          <span
-                            className={`w-2 h-2 rounded-full ${style.dot}`}
-                          />
-                          {style.label}
-                        </span>
-                      </div>
-
-                      {/* Endpoint URL Box */}
-                      {(() => {
-                        const safeServiceUrl = sanitizeHttpUrl(service.url);
-                        return (
-                          <div className="mt-4 p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0">
-                                {service.method}
-                              </span>
-                              {safeServiceUrl ? (
-                                <a
-                                  href={safeServiceUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs font-mono text-sky-700 dark:text-sky-400 hover:underline truncate"
-                                  title={safeServiceUrl}
-                                >
-                                  {safeServiceUrl}
-                                </a>
-                              ) : (
-                                <span
-                                  className="text-xs font-mono text-rose-600 dark:text-rose-400 truncate"
-                                  title="Blocked URL scheme: only http:// and https:// URLs are allowed"
-                                >
-                                  {service.url || "(empty URL)"}
-                                </span>
-                              )}
-                            </div>
-                            {safeServiceUrl ? (
-                              <a
-                                href={safeServiceUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 shrink-0"
-                                title="Open endpoint in new tab"
-                              >
-                                <svg
-                                  className="w-3.5 h-3.5"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                                  <polyline points="15 3 21 3 21 9" />
-                                  <line x1="10" y1="14" x2="21" y2="3" />
-                                </svg>
-                              </a>
-                            ) : (
-                              <span className="text-[10px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400 shrink-0">
-                                Invalid URL
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      {/* Telemetry Metrics Row */}
-                      <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
-                        <div className="p-2.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800">
-                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
-                            HTTP Status
-                          </span>
-                          <span className="font-mono font-bold text-sm text-zinc-900 dark:text-white mt-0.5 block">
-                            {service.statusCode !== null
-                              ? `${service.statusCode} ${service.statusText}`
-                              : service.statusText}
-                          </span>
-                        </div>
-
-                        <div className="p-2.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800">
-                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
-                            Latency
-                          </span>
-                          <span
-                            className={`font-mono font-bold text-sm mt-0.5 block ${
-                              service.latencyMs === null
-                                ? "text-zinc-500 dark:text-zinc-400"
-                                : service.latencyMs < 300
-                                ? "text-emerald-700 dark:text-emerald-400"
-                                : service.latencyMs < 1000
-                                ? "text-amber-700 dark:text-amber-400"
-                                : "text-rose-700 dark:text-rose-400"
-                            }`}
-                          >
-                            {service.latencyMs !== null
-                              ? `${service.latencyMs} ms`
-                              : "N/A"}
-                          </span>
-                        </div>
-
-                        <div className="p-2.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800">
-                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
-                            Expected
-                          </span>
-                          <span className="font-mono font-bold text-sm text-zinc-900 dark:text-white mt-0.5 block">
-                            HTTP {service.expectedStatus}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Error or Response Preview */}
-                      {service.error && (
-                        <div className="mt-3 p-2.5 rounded-xl bg-rose-500/15 dark:bg-rose-500/10 border border-rose-500/30 dark:border-rose-500/20 text-xs font-mono text-rose-700 dark:text-rose-400">
-                          {service.error}
-                        </div>
-                      )}
-
-                      {service.responsePreview && (
-                        <div className="mt-3">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block mb-1">
-                            Response Payload
-                          </span>
-                          <pre className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 text-[11px] font-mono overflow-x-auto max-h-28 border border-zinc-200 dark:border-zinc-800">
-                            {service.responsePreview}
-                          </pre>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-                      <span>ID: {service.id}</span>
-                      <span suppressHydrationWarning>
-                        Checked:{" "}
-                        {mounted
-                          ? new Date(service.checkedAt).toLocaleTimeString()
-                          : "--:--:--"}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 text-center">
-              <p className="text-sm text-zinc-500">
-                No health check services configured yet. Add services to{" "}
-                <code className="font-mono text-rose-600 dark:text-rose-400">
-                  config/health-checks.json
-                </code>
-                .
-              </p>
-            </div>
-          )}
-
-          {/* Dynamic Configuration File Info & Extensibility Card */}
-          <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 dark:border-emerald-500/20">
-                    Hot-Reload Config
-                  </span>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                    Extend Health Checks Without Redeploying
-                  </h3>
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  This tab reads{" "}
-                  <code className="font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200">
-                    {healthData?.configPath || "config/health-checks.json"}
-                  </code>{" "}
-                  directly from disk on every check. Edit the file and click{" "}
-                  <strong>Check Now</strong>—no rebuild or restart required.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowConfigGuide((prev) => !prev)}
-                className="text-xs font-medium px-3 py-1.5 rounded-xl border border-zinc-200/90 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors self-start sm:self-auto shrink-0 cursor-pointer"
-              >
-                {showConfigGuide ? "Hide Config Example" : "View Config Schema"}
-              </button>
-            </div>
-
-            {showConfigGuide && (
-              <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Add new entries to the{" "}
-                  <code className="font-mono">services</code> array in{" "}
-                  <code className="font-mono">config/health-checks.json</code>{" "}
-                  (or set{" "}
-                  <code className="font-mono">HEALTH_CHECKS_CONFIG</code> in{" "}
-                  <code className="font-mono">.env.local</code>):
-                </p>
-                <pre className="p-4 rounded-xl bg-zinc-100 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 text-xs font-mono overflow-x-auto border border-zinc-200 dark:border-zinc-800">
-                  {`{
-  "refreshIntervalMs": 30000,
-  "defaultTimeoutMs": 5000,
-  "services": [
-    {
-      "id": "sample-api",
-      "name": "Sample API",
-      "description": "Example Application API Health Endpoint",
-      "url": "https://app.example.com/api/health",
-      "method": "GET",
-      "expectedStatus": 200,
-      "timeoutMs": 5000,
-      "enabled": true,
-      "tags": ["raspberry-pi", "api", "example"]
-    },
-    {
-      "name": "Another Local Pi Service",
-      "url": "http://localhost:8080/health",
-      "tags": ["local", "docker"]
-    }
-  ]
-}`}
-                </pre>
-              </div>
-            )}
-          </div>
-        </div>
+        <AccessibilityTab
+          isAdmin={isAdmin}
+          refreshSignal={accessibilityRefreshSignal}
+          autoRefreshMs={healthRefreshInterval}
+          onSummaryChange={handleAccessibilitySummaryChange}
+          onUnauthorized={handleUnauthorizedSession}
+        />
       )}
 
       {/* TAB 3: RASPBERRY PI ACTIONS (ADMIN / READ-ONLY PROFILE AWARE) */}

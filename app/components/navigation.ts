@@ -72,9 +72,10 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
   {
     id: "health",
     group: "apps",
-    label: "App Health Checks",
-    shortLabel: "Health Checks",
-    description: "Live HTTP/TCP health probes for local apps and services",
+    label: "Accessibility & Health",
+    shortLabel: "Accessibility",
+    description:
+      "4-layer connectivity monitor, Cloudflare Tunnel status, dual-path app probes, and uptime history",
   },
   {
     id: "actions",

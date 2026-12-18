@@ -10,6 +10,7 @@ export const RUNTIME_ENV_KEYS = [
   "AGY_BIN",
   "BWRAP_BIN",
   "LINK_ANALYZER_SKILL_DIR",
+  "CLOUDFLARED_METRICS_URL",
 ] as const;
 
 function resolveDir(envValue: string | undefined, defaultSubdir: string): string {
@@ -65,6 +66,10 @@ export function getDashboardLayoutPath(): string {
 
 export function getMetricsHistoryPath(): string {
   return path.join(getDataDir(), "metrics-history.json");
+}
+
+export function getAccessibilityHistoryPath(): string {
+  return path.join(getDataDir(), "accessibility-history.json");
 }
 
 /**

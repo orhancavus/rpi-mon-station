@@ -1,0 +1,28 @@
+name = "rpi-external-canary"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+# Probe every 2 minutes from Cloudflare's edge (well within free tier: 720 runs/day)
+[triggers]
+crons = ["*/2 * * * *"]
+
+# Optional (recommended): KV namespace for tracking DOWN/RECOVERED transitions
+# Create with: npx wrangler kv namespace create CANARY_KV
+# [[kv_namespaces]]
+# binding = "CANARY_KV"
+# id = "<your-kv-namespace-id>"
+
+[vars]
+FAILURE_THRESHOLD = "2"
+# Replace with your real public endpoints in your local (gitignored) wrangler.toml:
+TARGETS_JSON = '[{"id":"rpi-stat","name":"RPi Stat","url":"https://rpi.example.com/api/ping","expectedStatus":200},{"id":"app-api","name":"App API","url":"https://app.example.com/api/v1/health","expectedStatus":200}]'
+
+# Configure alert secrets via `npx wrangler secret put <NAME>`:
+# - TELEGRAM_BOT_TOKEN
+# - TELEGRAM_CHAT_ID
+# - NTFY_URL
+# - NTFY_TOKEN
+# - WEBHOOK_URL
+# - HEARTBEAT_URL
+# - PING_TOKEN
+# - STATUS_TOKEN

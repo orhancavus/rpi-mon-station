@@ -61,6 +61,7 @@ export function proxy(request: NextRequest) {
 
   const isProtectedApi =
     pathname.startsWith("/api/") &&
+    pathname !== "/api/ping" &&
     pathname !== "/api/auth" &&
     !pathname.startsWith("/api/auth/");
 
@@ -93,6 +94,9 @@ export function proxy(request: NextRequest) {
       pathname === "/api/power-schedule" ||
       pathname.startsWith("/api/power-schedule/") ||
       ((pathname === "/api/leds" || pathname.startsWith("/api/leds/")) &&
+        isMutatingMethod(request.method)) ||
+      ((pathname === "/api/accessibility" ||
+        pathname.startsWith("/api/accessibility/")) &&
         isMutatingMethod(request.method));
 
     if (isAdminOnlyApi && role !== "admin") {

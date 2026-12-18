@@ -3,10 +3,23 @@
   "defaultTimeoutMs": 5000,
   "services": [
     {
+      "id": "rpi-stat",
+      "name": "RPi Stat Dashboard",
+      "description": "Raspberry Pi System Monitor Liveness Endpoint (Dual-Path)",
+      "localUrl": "http://127.0.0.1:3000/api/ping",
+      "url": "https://rpi.example.com/api/ping",
+      "method": "GET",
+      "expectedStatus": 200,
+      "timeoutMs": 5000,
+      "enabled": false,
+      "tags": ["raspberry-pi", "dashboard", "example"]
+    },
+    {
       "id": "sample-api",
       "name": "Sample API",
-      "description": "Example Application API Health Endpoint",
-      "url": "https://app.example.com/api/health",
+      "description": "Example Application API Health Endpoint (Dual-Path)",
+      "localUrl": "http://127.0.0.1:8080/api/v1/health",
+      "url": "https://app.example.com/api/v1/health",
       "method": "GET",
       "expectedStatus": 200,
       "timeoutMs": 5000,

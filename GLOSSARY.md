@@ -49,3 +49,25 @@ _Avoid_: Scan log, dump, audit transcript
 **Skill Runtime Pack**:
 The Git-tracked runtime bundle (`scripts/link-analyzer/`) containing the `link-architecture-investigator` instructions, report template, and `analyze_bundles.py` helper shipped into isolated production releases (overridable via `LINK_ANALYZER_SKILL_DIR`).
 _Avoid_: Local skill copy, `.agents` folder
+
+### Accessibility & Connectivity
+
+**Accessibility Monitor**:
+The unified `Apps` view (`Accessibility & Health`) and background probe service (`lib/accessibility.ts`) that continuously measures end-to-end reachability of the Raspberry Pi and its hosted applications across four **Connectivity Layers**, retaining 24 hours of 1-minute samples and 7 days of hourly rollups and **Accessibility Incidents**.
+_Avoid_: Uptime tracker, ping dashboard, status checker
+
+**Connectivity Layer**:
+One of the four ordered layers evaluated on every probe cycle — `Wi-Fi / LAN`, `WAN / DNS`, `Cloudflare Tunnel`, and `Applications` — allowing immediate root-cause isolation between radio drops, ISP/DNS failures, tunnel drops, and local app crashes.
+_Avoid_: Network tier, stack level
+
+**Dual-Path App Probe**:
+Probing a configured application via both its **Local Origin** (`127.0.0.1:<port>`) and its **Public Endpoint** (Cloudflare Tunnel HTTPS URL) so `rpi_stat` can distinguish a local process crash from a tunnel or external routing outage.
+_Avoid_: Double check, internal/external ping
+
+**Accessibility Incident**:
+A persisted state-transition record capturing when a **Connectivity Layer** or monitored application degrades or becomes unreachable, its inferred root-cause layer, duration, and recovery timestamp (retained for 7 days under `<RPI_STAT_DATA_DIR>/accessibility-history.json`).
+_Avoid_: Outage log, alert event, downtime row
+
+**External Canary**:
+An off-device prober (such as the repo-tracked Cloudflare Worker cron job under `scripts/external-canary/` or a third-party uptime monitor) polling `/api/ping` and public app URLs, optionally paired with an outbound **Dead-Man's-Switch Heartbeat**, to alert when the Raspberry Pi itself goes completely unreachable.
+_Avoid_: Remote pinger, cloud watchdog

@@ -13,6 +13,7 @@ export type HealthServiceConfig = {
   name: string;
   description?: string;
   url: string;
+  localUrl?: string;
   method?: "GET" | "HEAD" | "POST";
   expectedStatus?: number;
   timeoutMs?: number;
@@ -104,7 +105,7 @@ export async function loadHealthChecksConfig(): Promise<{
   }
 }
 
-async function checkSingleService(
+export async function checkSingleService(
   service: HealthServiceConfig,
   index: number,
   defaultTimeoutMs: number
