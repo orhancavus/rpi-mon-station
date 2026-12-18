@@ -113,9 +113,10 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
   {
     id: "power-schedule",
     group: "tools",
-    label: "Power Schedule",
+    label: "Power & Shutdown",
     shortLabel: "Power",
-    description: "Schedule automatic daily shutdown and hardware RTC wake-up",
+    description:
+      "Safe host shutdown/reboot and automatic daily RTC sleep/wake schedule",
     requiresAdmin: true,
   },
   {

@@ -217,8 +217,13 @@ cmd_run_sleep() {
   human_wake="$(TZ="$TIMEZONE" date -d "@${target_epoch}" '+%Y-%m-%d %H:%M:%S %Z')"
 
   program_wakealarm "$target_epoch"
-  logger -t rpi-power-schedule "RTC wakealarm set for ${human_wake} (epoch ${target_epoch}); powering off now."
-  /sbin/poweroff
+  if [ -x /usr/local/sbin/rpi-safe-shutdown ]; then
+    logger -t rpi-power-schedule "RTC wakealarm set for ${human_wake} (epoch ${target_epoch}); running safe shutdown now."
+    /usr/local/sbin/rpi-safe-shutdown --yes
+  else
+    logger -t rpi-power-schedule "RTC wakealarm set for ${human_wake} (epoch ${target_epoch}); powering off now."
+    /sbin/poweroff
+  fi
 }
 
 cmd_sleep_now() {
@@ -236,10 +241,14 @@ cmd_sleep_now() {
   human_wake="$(TZ="$tz" date -d "@${target_epoch}" '+%Y-%m-%d %H:%M:%S %Z')"
 
   program_wakealarm "$target_epoch"
-  logger -t rpi-power-schedule "Manual sleep requested. RTC wakealarm set for ${human_wake} (epoch ${target_epoch}); powering off in 3s."
+  logger -t rpi-power-schedule "Manual sleep requested. RTC wakealarm set for ${human_wake} (epoch ${target_epoch}); starting safe shutdown in 3s."
 
-  # Trigger poweroff via transient systemd timer so HTTP response completes cleanly
-  systemd-run --unit=rpi-power-schedule-manual-off --on-active=3s /sbin/poweroff >/dev/null 2>&1
+  # Trigger safe shutdown via transient systemd timer so HTTP response completes cleanly
+  if [ -x /usr/local/sbin/rpi-safe-shutdown ]; then
+    systemd-run --unit=rpi-power-schedule-manual-off --on-active=3s /usr/local/sbin/rpi-safe-shutdown --yes >/dev/null 2>&1
+  else
+    systemd-run --unit=rpi-power-schedule-manual-off --on-active=3s /sbin/poweroff >/dev/null 2>&1
+  fi
   echo "${target_epoch}"
 }
 

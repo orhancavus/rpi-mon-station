@@ -5,6 +5,7 @@ import type {
   PowerScheduleDay,
   PowerScheduleState,
 } from "@/lib/power-schedule";
+import { SafeShutdownCard } from "./SafeShutdownCard";
 
 const ALL_DAYS: readonly PowerScheduleDay[] = [
   "Mon",
@@ -698,6 +699,9 @@ export function PowerScheduleTab({ onUnauthorized }: PowerScheduleTabProps) {
           </button>
         </div>
       </form>
+
+      {/* SAFE SHUTDOWN & REBOOT */}
+      <SafeShutdownCard onUnauthorized={onUnauthorized} />
 
       {/* MANUAL OVERRIDE & RECENT LOGS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

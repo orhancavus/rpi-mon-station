@@ -93,6 +93,8 @@ export function proxy(request: NextRequest) {
       pathname.startsWith("/api/link-analyzer/") ||
       pathname === "/api/power-schedule" ||
       pathname.startsWith("/api/power-schedule/") ||
+      pathname === "/api/safe-shutdown" ||
+      pathname.startsWith("/api/safe-shutdown/") ||
       ((pathname === "/api/leds" || pathname.startsWith("/api/leds/")) &&
         isMutatingMethod(request.method)) ||
       ((pathname === "/api/accessibility" ||

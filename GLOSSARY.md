@@ -71,3 +71,21 @@ _Avoid_: Outage log, alert event, downtime row
 **External Canary**:
 An off-device prober (such as the repo-tracked Cloudflare Worker cron job under `scripts/external-canary/` or a third-party uptime monitor) polling `/api/ping` and public app URLs, optionally paired with an outbound **Dead-Man's-Switch Heartbeat**, to alert when the Raspberry Pi itself goes completely unreachable.
 _Avoid_: Remote pinger, cloud watchdog
+
+### Host Power & Safe Shutdown
+
+**Safe Shutdown**:
+An **Admin Profile**-only ordered host shutdown sequence (`Tools → Power & Shutdown`, `/usr/local/sbin/rpi-safe-shutdown`) that closes all host and Docker Cloudflare Tunnels, flushes `rpi_stat` persisted state, gracefully stops running Docker containers, clears any armed RTC wakealarm, syncs filesystems, and runs `systemctl poweroff`.
+_Avoid_: Hard shutdown, kill switch, force poweroff
+
+**Safe Reboot**:
+The reboot counterpart of **Safe Shutdown** (`--reboot`) that executes the same ordered tunnel, service, and container teardown before running `systemctl reboot`, leaving any configured RTC schedule intact.
+_Avoid_: Hard reset, force restart
+
+**Shutdown Preflight**:
+A read-only host inspection (`--preflight`) listing the active `systemd` tunnels, Docker tunnel containers, watchdog/`rpi-stat` units, remaining running Docker containers, armed RTC wakealarm state, and any pending **Detached Shutdown Job** shown before confirming a **Safe Shutdown** or **Safe Reboot**.
+_Avoid_: Dry-run dump, container list
+
+**Detached Shutdown Job**:
+A 5-second transient `systemd-run` timer (`rpi-safe-shutdown-job.timer`) scheduled by the privileged helper so the dashboard returns a clean HTTP `202` response and an in-UI Cancel window before `cloudflared.service` and `rpi-stat.service` are stopped outside the web server's cgroup.
+_Avoid_: Background shell, delayed poweroff

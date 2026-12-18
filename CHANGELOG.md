@@ -4,6 +4,19 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.24.0] - 2026-12-19
+
+### Added
+- **Safe Shutdown & Safe Reboot Controls (`Tools → Power & Shutdown`):**
+  - Added an Admin-only **Safe Shutdown & Safe Reboot** card (`app/components/SafeShutdownCard.tsx`, integrated into `app/components/PowerScheduleTab.tsx` and renamed to **Power & Shutdown** in `app/components/navigation.ts`) with two-step inline confirmation, a live **Shutdown Preflight** view (active `systemd` tunnels, Docker `cloudflared` containers, host services, expandable running Docker containers, and armed RTC wakealarm indicator), a 5-second cancellable countdown banner, and automatic `/api/ping` reconnect polling for **Safe Reboot**.
+  - Added backend helper wrapper and Admin-only CSRF-protected API (`lib/safe-shutdown.ts`, `app/api/safe-shutdown/route.ts`, enforced in `proxy.ts`) invoking `/usr/local/sbin/rpi-safe-shutdown` via passwordless allowlisted `sudo -n` with fixed non-parameterized flags (`--preflight`, `--schedule-shutdown`, `--schedule-reboot`, `--cancel-scheduled`).
+  - Extended `scripts/safe-shutdown.sh` with structured JSON `--preflight`, `--clear-wakealarm`, 5-second **Detached Shutdown Job** scheduling (`systemd-run --unit=rpi-safe-shutdown-job --on-active=5s`), and `--cancel-scheduled` support so HTTP responses complete cleanly before `cloudflared.service` and `rpi-stat.service` are stopped outside the server's cgroup.
+  - Updated `GLOSSARY.md` with canonical Host Power & Safe Shutdown vocabulary and recorded `docs/adr/0004-safe-shutdown-detached-helper.md`.
+
+### Changed
+- **Power Schedule Safe Teardown Delegation (`scripts/rpi-power-schedule-ctl.sh`):**
+  - Updated scheduled `run-sleep` and manual `sleep-now` to delegate poweroff to `/usr/local/sbin/rpi-safe-shutdown --yes` (preserving the armed hardware RTC wakealarm) when installed, ensuring nightly sleep also closes Cloudflare Tunnels and Docker containers cleanly before powering off.
+
 ## [1.23.2] - 2026-12-19
 
 ### Added
