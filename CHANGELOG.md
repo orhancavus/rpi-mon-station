@@ -4,6 +4,13 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.24.1] - 2026-12-19
+
+### Fixed
+- **Preserve Docker `restart: unless-stopped` Auto-Start Across Safe Shutdown (`scripts/safe-shutdown.sh`, `docs/adr/0004-safe-shutdown-detached-helper.md`):**
+  - Replaced per-container `docker stop` calls on the default shutdown/reboot/sleep path with graceful `systemctl stop docker.socket docker.service` teardown (when Docker is systemd-managed and `live-restore` is disabled), preventing Docker from marking running containers (including app stacks, databases, and Docker `cloudflared` tunnels) as manually stopped so they automatically start back up on the next Raspberry Pi boot.
+  - Scoped stray host `cloudflared` process cleanup (`find_host_cloudflared_pids`) via `/proc/<pid>/cgroup` so containerized `cloudflared` processes are excluded from host `SIGTERM` signals.
+
 ## [1.24.0] - 2026-12-19
 
 ### Added
