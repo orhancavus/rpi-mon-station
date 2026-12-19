@@ -42,6 +42,7 @@ import { TelemetryTrendsTab } from "./TelemetryTrendsTab";
 import { AccessibilityTab } from "./AccessibilityTab";
 import { PortletOrderModal } from "./PortletOrderModal";
 import { OnboardLedsPortlet } from "./OnboardLedsPortlet";
+import { ActiveTunnelsPortlet } from "./ActiveTunnelsPortlet";
 import { useDashboardLayout } from "./useDashboardLayout";
 import {
   NAV_GROUPS,
@@ -1880,6 +1881,54 @@ export function RaspberryPiStats({
         </svg>
       ),
     },
+    "active-tunnels": {
+      id: "active-tunnels",
+      title: "Active Tunnels",
+      shortTitle: "Tunnels",
+      mainMetric:
+        (data?.tunnels?.totalCount ?? 0) > 0
+          ? `${data?.tunnels?.activeCount ?? 0}/${data?.tunnels?.totalCount ?? 0} Active`
+          : "0 Tunnels",
+      subMetric:
+        (data?.tunnels?.failedCount ?? 0) > 0
+          ? `${data?.tunnels?.failedCount} failed · ${data?.tunnels?.hostCount ?? 0} sys, ${data?.tunnels?.dockerCount ?? 0} docker`
+          : (data?.tunnels?.stoppedCount ?? 0) > 0
+            ? `${data?.tunnels?.stoppedCount} stopped · ${data?.tunnels?.hostCount ?? 0} sys, ${data?.tunnels?.dockerCount ?? 0} docker`
+            : `${data?.tunnels?.hostCount ?? 0} system · ${data?.tunnels?.dockerCount ?? 0} docker`,
+      badgeText:
+        (data?.tunnels?.failedCount ?? 0) > 0
+          ? `${data?.tunnels?.failedCount} Failed`
+          : (data?.tunnels?.totalCount ?? 0) > 0
+            ? `${data?.tunnels?.activeCount ?? 0}/${data?.tunnels?.totalCount ?? 0} Active`
+            : "0 Detected",
+      badgeClass:
+        (data?.tunnels?.failedCount ?? 0) > 0 ||
+        ((data?.tunnels?.totalCount ?? 0) > 0 &&
+          (data?.tunnels?.activeCount ?? 0) + (data?.tunnels?.degradedCount ?? 0) === 0)
+          ? "bg-rose-500/15 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/35 dark:border-rose-500/30"
+          : (data?.tunnels?.degradedCount ?? 0) > 0 ||
+              (data?.tunnels?.stoppedCount ?? 0) > 0
+            ? "bg-amber-500/15 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30 dark:border-amber-500/20"
+            : (data?.tunnels?.totalCount ?? 0) > 0
+              ? "bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/20"
+              : "bg-zinc-500/15 dark:bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25 dark:border-zinc-500/20",
+      accentColor: "text-indigo-500",
+      icon: (
+        <svg
+          className="w-4 h-4 text-indigo-500 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+          <path d="M8 12h8" />
+          <path d="m13 9 3 3-3 3" />
+        </svg>
+      ),
+    },
     "docker-containers": {
       id: "docker-containers",
       title: "Docker Containers",
@@ -3135,6 +3184,25 @@ export function RaspberryPiStats({
               <span className="font-mono">ps -eo pid,comm,%cpu,%mem</span>
             </div>
           </div>
+        );
+
+      case "active-tunnels":
+        return (
+          <ActiveTunnelsPortlet
+            key={`${inPinnedSection ? "pinned" : "std"}-${id}`}
+            tunnels={data?.tunnels}
+            cardFrameClass={cardFrameClass}
+            headerIcon={meta.icon}
+            headerControls={
+              <PortletControlButtons
+                id={id}
+                isPinned={isPinned}
+                isShrunk={isShrunk}
+                onTogglePin={togglePinPortlet}
+                onToggleShrink={toggleShrinkPortlet}
+              />
+            }
+          />
         );
 
       case "docker-containers":

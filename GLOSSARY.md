@@ -72,6 +72,18 @@ _Avoid_: Outage log, alert event, downtime row
 An off-device prober (such as the repo-tracked Cloudflare Worker cron job under `scripts/external-canary/` or a third-party uptime monitor) polling `/api/ping` and public app URLs, optionally paired with an outbound **Dead-Man's-Switch Heartbeat**, to alert when the Raspberry Pi itself goes completely unreachable.
 _Avoid_: Remote pinger, cloud watchdog
 
+**Active Tunnels Portlet**:
+The read-only **Telemetry Portlet** (`active-tunnels`) in `Status → System Telemetry` displaying all discovered **Host Tunnels** and **Container Tunnels** across supported providers (`Cloudflare Tunnel`, `WireGuard`, `Tailscale`, `OpenVPN`, `ZeroTier`), ordered active-first with stopped/failed instances clearly highlighted.
+_Avoid_: VPN widget, tunnel list card
+
+**Host Tunnel**:
+A tunnel or VPN runtime running directly on the Raspberry Pi OS as a `systemd` service (active, failed, or enabled), a stray foreground process deduplicated against `systemd` and container cgroups, or a standalone kernel VPN interface (`wg*`, `tailscale*`, `tun*`, `zt*`).
+_Avoid_: Native VPN, bare-metal tunnel
+
+**Container Tunnel**:
+A tunnel or VPN workload running inside a Docker container (running, restarting, or stopped/exited), matched across supported providers from the full unsliced Docker container inventory.
+_Avoid_: Docker VPN, sidecar proxy
+
 ### Host Power & Safe Shutdown
 
 **Safe Shutdown**:

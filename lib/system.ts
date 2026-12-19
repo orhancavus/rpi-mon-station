@@ -5,6 +5,12 @@ import { SingleFlightCache } from "./single-flight-cache";
 import { sanitizeHttpUrl } from "./url-validation";
 import { readBoundedResponseText } from "./bounded-response";
 import { getOnboardLedsState, type OnboardLedsState } from "./leds";
+import {
+  getTunnelsTelemetry,
+  invalidateTunnelsTelemetryCache,
+  type DockerContainerForTunnels,
+  type TunnelsTelemetry,
+} from "./tunnels";
 import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
@@ -876,7 +882,9 @@ export async function getNetworkTelemetry(): Promise<NetworkTelemetry> {
 
 const MAX_DOCKER_API_RESPONSE_BYTES = 256 * 1024; // 256 KiB
 
-function parseDockerContainersJson(rawBody: string): DockerContainerEntry[] | null {
+function parseDockerContainersJson(
+  rawBody: string
+): DockerContainerForTunnels[] | null {
   try {
     const rawList = JSON.parse(rawBody) as Array<{
       Id?: string;
@@ -884,6 +892,7 @@ function parseDockerContainersJson(rawBody: string): DockerContainerEntry[] | nu
       Image?: string;
       State?: string;
       Status?: string;
+      Command?: string;
     }>;
     if (!Array.isArray(rawList)) {
       return null;
@@ -894,6 +903,7 @@ function parseDockerContainersJson(rawBody: string): DockerContainerEntry[] | nu
       image: c.Image || "unknown",
       state: (c.State || "unknown").toLowerCase(),
       status: c.Status || "",
+      ...(typeof c.Command === "string" ? { rawCommand: c.Command } : {}),
     }));
   } catch {
     return null;
@@ -902,7 +912,7 @@ function parseDockerContainersJson(rawBody: string): DockerContainerEntry[] | nu
 
 async function queryDockerProxy(
   rawProxyUrl: string
-): Promise<DockerContainerEntry[] | null> {
+): Promise<DockerContainerForTunnels[] | null> {
   const safeBaseUrl = sanitizeHttpUrl(rawProxyUrl);
   if (!safeBaseUrl) return null;
 
@@ -927,7 +937,7 @@ async function queryDockerProxy(
   }
 }
 
-function queryDockerSocket(): Promise<DockerContainerEntry[] | null> {
+function queryDockerSocket(): Promise<DockerContainerForTunnels[] | null> {
   return new Promise((resolve) => {
     const req = http.request(
       {
@@ -970,7 +980,49 @@ function queryDockerSocket(): Promise<DockerContainerEntry[] | null> {
   });
 }
 
-export async function getOsTelemetry(): Promise<OsTelemetry> {
+async function fetchAllDockerContainers(): Promise<
+  DockerContainerForTunnels[] | null
+> {
+  const dockerProxyUrl = process.env.DOCKER_PROXY_URL?.trim();
+  if (dockerProxyUrl) {
+    return queryDockerProxy(dockerProxyUrl);
+  }
+
+  const fromSocket = await queryDockerSocket();
+  if (fromSocket !== null) {
+    return fromSocket;
+  }
+
+  try {
+    const { stdout } = await execAsync(
+      "docker ps -a --no-trunc --format '{{json .}}'",
+      {
+        env: EXEC_ENV,
+        timeout: 3000,
+      }
+    );
+    const lines = stdout.trim().split("\n").filter(Boolean);
+    return lines.map((line) => {
+      const obj = JSON.parse(line);
+      return {
+        id: String(obj.ID || "").slice(0, 12),
+        name: String(obj.Names || "container"),
+        image: String(obj.Image || "unknown"),
+        state: String(obj.State || "running").toLowerCase(),
+        status: String(obj.Status || ""),
+        ...(typeof obj.Command === "string"
+          ? { rawCommand: obj.Command }
+          : {}),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getOsTelemetry(
+  prefetchedContainers?: DockerContainerForTunnels[] | null
+): Promise<OsTelemetry> {
   // 1. Top CPU & Memory Processes
   let totalCount = 0;
   let topCpu: ProcessEntry[] = [];
@@ -1025,37 +1077,10 @@ export async function getOsTelemetry(): Promise<OsTelemetry> {
     containers: [],
   };
 
-  const dockerProxyUrl = process.env.DOCKER_PROXY_URL?.trim();
-  let containers: DockerContainerEntry[] | null = null;
-  if (dockerProxyUrl) {
-    containers = await queryDockerProxy(dockerProxyUrl);
-  } else {
-    containers = await queryDockerSocket();
-    if (containers === null) {
-      try {
-        const { stdout } = await execAsync(
-          "docker ps -a --format '{{json .}}'",
-          {
-            env: EXEC_ENV,
-            timeout: 3000,
-          }
-        );
-        const lines = stdout.trim().split("\n").filter(Boolean);
-        containers = lines.map((line) => {
-          const obj = JSON.parse(line);
-          return {
-            id: String(obj.ID || "").slice(0, 12),
-            name: String(obj.Names || "container"),
-            image: String(obj.Image || "unknown"),
-            state: String(obj.State || "running").toLowerCase(),
-            status: String(obj.Status || ""),
-          };
-        });
-      } catch {
-        containers = null;
-      }
-    }
-  }
+  const containers =
+    prefetchedContainers !== undefined
+      ? prefetchedContainers
+      : await fetchAllDockerContainers();
 
   if (containers !== null) {
     const runningCount = containers.filter((c) => c.state === "running").length;
@@ -1065,7 +1090,13 @@ export async function getOsTelemetry(): Promise<OsTelemetry> {
       runningCount,
       stoppedCount,
       totalCount: containers.length,
-      containers: containers.slice(0, 12),
+      containers: containers.slice(0, 12).map((c) => ({
+        id: c.id,
+        name: c.name,
+        image: c.image,
+        state: c.state,
+        status: c.status,
+      })),
     };
   } else {
     // Check if docker0 and veth interfaces exist in /sys/class/net as a fallback indicator
@@ -1204,6 +1235,7 @@ export type SystemDetails = {
   storage: StorageTelemetry;
   network: NetworkTelemetry;
   osTelemetry: OsTelemetry;
+  tunnels: TunnelsTelemetry;
   leds: OnboardLedsState;
   systemInfo: {
     hostname: string;
@@ -1228,13 +1260,22 @@ export async function getSystemDetails(): Promise<SystemDetails> {
   const freeMem = os.freemem();
   const usedMem = totalMem - freeMem;
 
-  const [cpuTemp, fan, storage, network, osTelemetry, leds] = await Promise.all([
-    getCpuTemp(),
-    getFanSpeed(),
-    getStorageTelemetry(),
-    getNetworkTelemetry(),
-    getOsTelemetry(),
-    getOnboardLedsState(),
+  const [cpuTemp, fan, storage, network, allDockerContainers, leds] =
+    await Promise.all([
+      getCpuTemp(),
+      getFanSpeed(),
+      getStorageTelemetry(),
+      getNetworkTelemetry(),
+      fetchAllDockerContainers(),
+      getOnboardLedsState(),
+    ]);
+
+  const [osTelemetry, tunnels] = await Promise.all([
+    getOsTelemetry(allDockerContainers),
+    getTunnelsTelemetry({
+      dockerContainers: allDockerContainers,
+      networkInterfaces: network.interfaces,
+    }),
   ]);
 
   return {
@@ -1250,6 +1291,7 @@ export async function getSystemDetails(): Promise<SystemDetails> {
     storage,
     network,
     osTelemetry,
+    tunnels,
     leds,
     systemInfo: {
       hostname: os.hostname(),
@@ -1287,6 +1329,7 @@ async function computeSerializableSystemDetails(): Promise<SerializableSystemDet
     storage: details.storage,
     network: details.network,
     osTelemetry: details.osTelemetry,
+    tunnels: details.tunnels,
     leds: details.leds,
     systemInfo: details.systemInfo,
     timestamp: new Date().toISOString(),
@@ -1295,6 +1338,7 @@ async function computeSerializableSystemDetails(): Promise<SerializableSystemDet
 
 export function invalidateSystemTelemetryCache(): void {
   systemTelemetryCache.invalidate();
+  invalidateTunnelsTelemetryCache();
 }
 
 export async function getSerializableSystemDetails(): Promise<SerializableSystemDetails> {

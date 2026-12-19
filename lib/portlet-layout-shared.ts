@@ -12,6 +12,7 @@ export type PortletId =
   | "wifi-radio"
   | "ip-addresses"
   | "top-processes"
+  | "active-tunnels"
   | "docker-containers"
   | "systemd-services";
 
@@ -29,6 +30,7 @@ export const DEFAULT_PORTLET_ORDER: readonly PortletId[] = [
   "wifi-radio",
   "ip-addresses",
   "top-processes",
+  "active-tunnels",
   "docker-containers",
   "systemd-services",
 ] as const;
@@ -51,6 +53,7 @@ export const PORTLET_SPAN_CATEGORY: Record<PortletId, PortletSpanCategory> = {
   "wifi-radio": "standard",
   "ip-addresses": "standard",
   "top-processes": "standard",
+  "active-tunnels": "standard",
   "docker-containers": "standard",
   "systemd-services": "standard",
 };
