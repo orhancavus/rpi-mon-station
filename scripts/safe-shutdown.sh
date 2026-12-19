@@ -189,6 +189,40 @@ find_remaining_docker_containers() {
   docker ps --format '{{.Names}}' 2>/dev/null || true
 }
 
+find_host_cloudflared_pids() {
+  if ! command -v pgrep >/dev/null 2>&1; then
+    return 0
+  fi
+  local pid
+  for pid in $(pgrep -x cloudflared 2>/dev/null || true); do
+    if [[ -r "/proc/${pid}/cgroup" ]] \
+      && grep -qE '(docker|containerd|libpod)' "/proc/${pid}/cgroup" 2>/dev/null; then
+      continue
+    fi
+    echo "${pid}"
+  done
+}
+
+can_use_docker_daemon_shutdown() {
+  if [[ "${SKIP_DOCKER_APPS}" != "false" ]]; then
+    return 1
+  fi
+  if ! command -v systemctl >/dev/null 2>&1; then
+    return 1
+  fi
+  if ! systemctl is-active --quiet docker.service 2>/dev/null; then
+    return 1
+  fi
+  if command -v docker >/dev/null 2>&1; then
+    local live_restore
+    live_restore="$(docker info --format '{{.LiveRestoreEnabled}}' 2>/dev/null || true)"
+    if [[ "${live_restore}" == "true" ]]; then
+      return 1
+    fi
+  fi
+  return 0
+}
+
 cmd_preflight() {
   local -a sys_tunnels=()
   local -a docker_tunnels=()
@@ -412,23 +446,33 @@ fi
 
 log "Starting safe shutdown sequence (mode: ${ACTION_LABEL}, dry_run=${DRY_RUN})..."
 
-# 1. Close external ingress first: stop host + Docker Cloudflare Tunnels
+USE_DOCKER_DAEMON_SHUTDOWN=false
+if can_use_docker_daemon_shutdown; then
+  USE_DOCKER_DAEMON_SHUTDOWN=true
+fi
+
+# 1. Close external ingress first: stop host Cloudflare Tunnels
 log "Step 1/4: Closing Cloudflare Tunnels..."
 stop_systemd_unit_if_active "cloudflared.service"
 stop_systemd_unit_if_active "rpi-stat-tunnel.service"
 
 mapfile -t TUNNEL_CONTAINERS < <(find_docker_tunnel_containers)
 if [[ "${#TUNNEL_CONTAINERS[@]}" -gt 0 ]]; then
-  log "Stopping Docker tunnel container(s): ${TUNNEL_CONTAINERS[*]}"
-  run_cmd docker stop -t 15 "${TUNNEL_CONTAINERS[@]}"
+  if [[ "${USE_DOCKER_DAEMON_SHUTDOWN}" == "true" ]]; then
+    log "Deferring Docker tunnel container(s) (${TUNNEL_CONTAINERS[*]}) to docker.service shutdown so restart: unless-stopped auto-starts on next boot."
+  else
+    log "Stopping Docker tunnel container(s): ${TUNNEL_CONTAINERS[*]}"
+    run_cmd docker stop -t 15 "${TUNNEL_CONTAINERS[@]}"
+  fi
 else
   log "No running Docker cloudflared containers found."
 fi
 
-# Stop any stray foreground cloudflared processes outside systemd/Docker
-if pgrep -x cloudflared >/dev/null 2>&1; then
-  log "Sending SIGTERM to remaining cloudflared process(es)..."
-  run_cmd ${SUDO} pkill -TERM -x cloudflared || true
+# Stop any stray foreground host cloudflared processes outside systemd/Docker
+mapfile -t HOST_CLOUDFLARED_PIDS < <(find_host_cloudflared_pids)
+if [[ "${#HOST_CLOUDFLARED_PIDS[@]}" -gt 0 ]]; then
+  log "Sending SIGTERM to remaining host cloudflared process(es): ${HOST_CLOUDFLARED_PIDS[*]}"
+  run_cmd ${SUDO} kill -TERM "${HOST_CLOUDFLARED_PIDS[@]}" || true
   if [[ "${DRY_RUN}" == "false" ]]; then
     sleep 2
   fi
@@ -440,32 +484,48 @@ stop_systemd_unit_if_active "rpi-wifi-watchdog.timer"
 stop_systemd_unit_if_active "rpi-wifi-watchdog.service"
 stop_systemd_unit_if_active "rpi-stat.service"
 
-# 3. Gracefully stop remaining Docker containers (DBs, APIs, web apps)
+# 3. Gracefully stop Docker services/containers (DBs, APIs, web apps, tunnels)
 if [[ "${SKIP_DOCKER_APPS}" == "false" ]]; then
-  log "Step 3/4: Gracefully stopping remaining Docker containers (timeout: ${DOCKER_TIMEOUT}s)..."
-  mapfile -t OTHER_CONTAINERS < <(find_remaining_docker_containers)
-  if [[ "${DRY_RUN}" == "true" && "${#TUNNEL_CONTAINERS[@]}" -gt 0 ]]; then
-    FILTERED=()
-    for c in "${OTHER_CONTAINERS[@]}"; do
-      skip=false
-      for t in "${TUNNEL_CONTAINERS[@]}"; do
-        if [[ "$c" == "$t" ]]; then
-          skip=true
-          break
+  if [[ "${USE_DOCKER_DAEMON_SHUTDOWN}" == "true" ]]; then
+    mapfile -t ALL_CONTAINERS < <(find_remaining_docker_containers)
+    log "Step 3/4: Gracefully stopping Docker daemon (${#ALL_CONTAINERS[@]} running container(s); preserves restart: unless-stopped for next boot)..."
+    DOCKER_UNITS=()
+    if systemctl is-active --quiet docker.socket 2>/dev/null; then
+      DOCKER_UNITS+=("docker.socket")
+    fi
+    if systemctl is-active --quiet docker.service 2>/dev/null; then
+      DOCKER_UNITS+=("docker.service")
+    fi
+    if [[ "${#DOCKER_UNITS[@]}" -gt 0 ]]; then
+      log "Stopping systemd unit(s): ${DOCKER_UNITS[*]}"
+      run_cmd ${SUDO} systemctl stop "${DOCKER_UNITS[@]}"
+    fi
+  else
+    log "Step 3/4: Gracefully stopping remaining Docker containers (timeout: ${DOCKER_TIMEOUT}s)..."
+    mapfile -t OTHER_CONTAINERS < <(find_remaining_docker_containers)
+    if [[ "${DRY_RUN}" == "true" && "${#TUNNEL_CONTAINERS[@]}" -gt 0 ]]; then
+      FILTERED=()
+      for c in "${OTHER_CONTAINERS[@]}"; do
+        skip=false
+        for t in "${TUNNEL_CONTAINERS[@]}"; do
+          if [[ "$c" == "$t" ]]; then
+            skip=true
+            break
+          fi
+        done
+        if [[ "${skip}" == "false" ]]; then
+          FILTERED+=("$c")
         fi
       done
-      if [[ "${skip}" == "false" ]]; then
-        FILTERED+=("$c")
-      fi
-    done
-    OTHER_CONTAINERS=("${FILTERED[@]}")
-  fi
+      OTHER_CONTAINERS=("${FILTERED[@]}")
+    fi
 
-  if [[ "${#OTHER_CONTAINERS[@]}" -gt 0 ]]; then
-    log "Stopping ${#OTHER_CONTAINERS[@]} container(s)..."
-    run_cmd docker stop -t "${DOCKER_TIMEOUT}" "${OTHER_CONTAINERS[@]}"
-  else
-    log "No other running Docker containers found."
+    if [[ "${#OTHER_CONTAINERS[@]}" -gt 0 ]]; then
+      log "Stopping ${#OTHER_CONTAINERS[@]} container(s)..."
+      run_cmd docker stop -t "${DOCKER_TIMEOUT}" "${OTHER_CONTAINERS[@]}"
+    else
+      log "No other running Docker containers found."
+    fi
   fi
 else
   log "Step 3/4: Skipping non-tunnel Docker containers (--skip-docker-apps)."
