@@ -4,6 +4,15 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.25.0] - 2026-12-19
+
+### Added
+- **Active Tunnels Telemetry Portlet (`Status → System Telemetry`):**
+  - Added a read-only **Active Tunnels** portlet (`app/components/ActiveTunnelsPortlet.tsx`, registered as `active-tunnels` in `lib/portlet-layout-shared.ts` and wired into `app/components/RaspberryPiStats.tsx`) visible to both **Read-Only Profile** and **Admin Profile** sessions, with `active/total`, `Failed`, and `Stopped` status pills plus `All` / `System` / `Docker` source filter tabs.
+  - Added a multi-provider tunnel & VPN discovery collector (`lib/tunnels.ts`, integrated into `lib/system.ts` → `GET /api/system` with a 5-second `SingleFlightCache`) supporting **Cloudflare Tunnel**, **WireGuard**, **Tailscale**, **OpenVPN**, and **ZeroTier** across active/failed/enabled `systemd` services (using NTP-safe `ActiveEnterTimestampMonotonic` uptime), the full unsliced Docker container inventory, cgroup-deduplicated stray host processes, and kernel VPN network interfaces (`wg*`, `tailscale*`, `tun*`, `zt*`).
+  - Enriched active host `cloudflared` entries with local Prometheus HA connection counts and edge PoP codes (`CLOUDFLARED_METRICS_URL`) and allowlisted safe protocol tokens (`http2`, `quic`, `auto`) without ever reading or exposing tunnel tokens, credentials, or raw command lines.
+  - Updated `GLOSSARY.md` with **Active Tunnels Portlet**, **Host Tunnel**, and **Container Tunnel** vocabulary and recorded `docs/adr/0005-active-tunnels-telemetry-portlet.md`.
+
 ## [1.24.1] - 2026-12-19
 
 ### Fixed
