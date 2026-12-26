@@ -26,9 +26,9 @@ Bu doküman, `rpi_stat` için versiyon artışı, Git sürümleme, canlı servis
    git commit -m "feat(<scope>): <kısa açıklama>"
    ```
 
-### Adım 2 — `CHANGELOG.md` Güncellemesi
-`CHANGELOG.md` dosyasının en üstüne yeni sürüm bölümünü (`## [X.Y.Z] - YYYY-MM-DD`) ve kategorilerini (`### Added`, `### Changed`, `### Fixed`, `### Security`) ekle.
-> Not: `lib/changelog.ts` bu dosyayı doğrudan okuyarak **Release History** ekranında yayınlar; bu nedenle tarih ve kategori formatına uyulmalıdır.
+### Adım 2 — `CHANGELOG.md` & `CHANGELOG.functional.md` Güncellemesi
+Hem teknik (`CHANGELOG.md`) hem fonksiyonel (`CHANGELOG.functional.md`) changelog dosyalarının en üstüne yeni sürüm bölümünü (`## [X.Y.Z] - YYYY-MM-DD`) ve kategorilerini (`### Added`, `### Changed`, `### Fixed`, `### Security`) ekle.
+> Not: `lib/changelog.ts` her iki dosyayı doğrudan okuyarak **Release History** ekranında (`Functional` / `Technical`) yayınlar; iki dosya da sürüm bazında 1'e 1 güncel tutulmalıdır.
 
 ### Adım 3 — SemVer Sürüm Artışı ve Git Etiketi
 Sürüm artışı için repodaki standart script kullanılır (`package.json`, `package-lock.json`, commit ve tag'i tek seferde tutarlı günceller):
@@ -41,9 +41,9 @@ Sürüm artışı için repodaki standart script kullanılır (`package.json`, `
 # Önce hedef sürümü önizle:
 bash scripts/bump-version.sh minor --dry-run
 
-# CHANGELOG.md değişikliklerini ekledikten sonra:
+# CHANGELOG.md ve CHANGELOG.functional.md değişikliklerini ekledikten sonra:
 bash scripts/bump-version.sh minor --no-commit
-git add package.json package-lock.json CHANGELOG.md
+git add package.json package-lock.json CHANGELOG.md CHANGELOG.functional.md
 git commit -m "chore(release): vX.Y.Z"
 git tag vX.Y.Z
 ```

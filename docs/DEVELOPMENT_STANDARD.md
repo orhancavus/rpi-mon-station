@@ -132,9 +132,10 @@ export async function GET() {
 - `docs(<scope>): ...` — Dokümantasyon ve standart güncellemeleri
 - `chore(release): vX.Y.Z` — Sürüm artışı commit'i
 
-### `CHANGELOG.md` Formatı (Parser Uyumluluğu)
-`lib/changelog.ts` dosyası `CHANGELOG.md`'yi canlı olarak ayrıştırıp **Release History** ekranında gösterir. Bu nedenle format şu kurallara uymalıdır:
-- Sürüm başlığı: `## [X.Y.Z] - YYYY-MM-DD`
+### `CHANGELOG.md` & `CHANGELOG.functional.md` Formatı (Parser Uyumluluğu)
+`lib/changelog.ts` dosyası hem **Technical Changelog** (`CHANGELOG.md`) hem de **Functional Changelog** (`CHANGELOG.functional.md`) dosyalarını canlı olarak ayrıştırıp **Release History** ekranında (`Functional` / `Technical` seçicisiyle) gösterir. Her yeni sürümde her iki dosya da birlikte güncellenmeli ve şu kurallara uymalıdır:
+- Sürüm başlığı: `## [X.Y.Z] - YYYY-MM-DD` (iki dosyada birebir aynı sürüm ve tarih)
 - Kategori başlıkları: `### Added`, `### Changed`, `### Fixed`, `### Security`, `### Removed`
 - Maddeler: `- **Başlık:** Açıklama` (gerekirse 2 boşluk girintili `- Alt madde`)
-- Satır içi kodlar `` `backtick` `` ile yazılır; **Release History** ekranı bunları otomatik olarak kod rozetine dönüştürür.
+- **`CHANGELOG.md` (Technical):** Modül/dosya yolları, API uç noktaları, ortam değişkenleri ve güvenlik detaylarını içerir; satır içi kodlar `` `backtick` `` ile yazılır.
+- **`CHANGELOG.functional.md` (Functional):** Kullanıcıya dönük özellikleri, iş akışlarını ve görünür düzeltmeleri sade İngilizce ile açıklar; dosya yolu, API route, script adı veya kod kimliği içermez.

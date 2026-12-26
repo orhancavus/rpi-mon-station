@@ -134,7 +134,8 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
     group: "tools",
     label: "Release History",
     shortLabel: "Releases",
-    description: "Browse version history, release notes, and raw CHANGELOG.md",
+    description:
+      "Browse Functional or Technical version history, release notes, and raw Markdown",
   },
 ] as const;
 

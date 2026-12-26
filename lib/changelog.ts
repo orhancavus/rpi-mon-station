@@ -3,6 +3,8 @@ import path from "path";
 import { execFileSync } from "child_process";
 import { APP_VERSION } from "./version";
 
+export type ChangelogEdition = "functional" | "technical";
+
 export interface ChangelogItem {
   text: string;
   subItems: string[];
@@ -20,9 +22,22 @@ export interface ChangelogRelease {
   totalChanges: number;
 }
 
+export interface ChangelogEditionData {
+  edition: ChangelogEdition;
+  filename: string;
+  available: boolean;
+  rawMarkdown: string;
+  releases: ChangelogRelease[];
+  categories: string[];
+  totalReleases: number;
+  totalChanges: number;
+}
+
 export interface ChangelogPayload {
   activeVersion: string;
   commitHash: string | null;
+  defaultEdition: ChangelogEdition;
+  editions: Record<ChangelogEdition, ChangelogEditionData>;
   rawMarkdown: string;
   releases: ChangelogRelease[];
   categories: string[];
@@ -157,21 +172,64 @@ export function parseChangelogMarkdown(markdown: string): {
   };
 }
 
-export function getChangelogData(): ChangelogPayload {
-  const changelogPath = path.join(process.cwd(), "CHANGELOG.md");
+function loadChangelogEdition(
+  edition: ChangelogEdition,
+  filename: string,
+  fallbackTitle: string
+): ChangelogEditionData {
+  const cwd = /*turbopackIgnore: true*/ process.cwd();
+  const filePath = path.join(cwd, filename);
   let rawMarkdown = "";
+  let available = false;
+
   try {
-    rawMarkdown = fs.readFileSync(changelogPath, "utf8");
+    rawMarkdown = fs.readFileSync(filePath, "utf8");
+    available = rawMarkdown.trim().length > 0;
   } catch {
-    rawMarkdown = `# Changelog\n\n## [${APP_VERSION}]\n\n### Changes\n- Release notes file not found.\n`;
+    available = false;
+  }
+
+  if (!available) {
+    rawMarkdown = `# ${fallbackTitle}\n\n## [${APP_VERSION}]\n\n### Changes\n- Release notes file (${filename}) not found.\n`;
   }
 
   const parsed = parseChangelogMarkdown(rawMarkdown);
+  return {
+    edition,
+    filename,
+    available,
+    rawMarkdown,
+    ...parsed,
+  };
+}
+
+export function getChangelogData(): ChangelogPayload {
+  const technical = loadChangelogEdition(
+    "technical",
+    "CHANGELOG.md",
+    "Technical Changelog"
+  );
+  const functional = loadChangelogEdition(
+    "functional",
+    "CHANGELOG.functional.md",
+    "Functional Changelog"
+  );
+  const defaultEdition: ChangelogEdition = functional.available
+    ? "functional"
+    : "technical";
 
   return {
     activeVersion: APP_VERSION,
     commitHash: getGitShortCommitHash(),
-    rawMarkdown,
-    ...parsed,
+    defaultEdition,
+    editions: {
+      functional,
+      technical,
+    },
+    rawMarkdown: technical.rawMarkdown,
+    releases: technical.releases,
+    categories: technical.categories,
+    totalReleases: technical.totalReleases,
+    totalChanges: technical.totalChanges,
   };
 }

@@ -1,12 +1,68 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback, type ReactNode } from "react";
-import type { ChangelogPayload, ChangelogRelease } from "@/lib/changelog";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import type {
+  ChangelogEdition,
+  ChangelogEditionData,
+  ChangelogPayload,
+  ChangelogRelease,
+} from "@/lib/changelog";
 import { APP_VERSION } from "@/lib/version";
 import {
   compareAppVersions,
   refreshAppWithCacheBust,
 } from "@/lib/client-refresh";
+
+const EDITION_STORAGE_KEY = "rpi-stat-changelog-edition";
+const editionListeners = new Set<() => void>();
+
+function subscribeEditionPreference(callback: () => void): () => void {
+  editionListeners.add(callback);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === EDITION_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    editionListeners.delete(callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getEditionPreferenceSnapshot(): ChangelogEdition {
+  try {
+    const stored = window.localStorage.getItem(EDITION_STORAGE_KEY);
+    if (stored === "technical" || stored === "functional") {
+      return stored;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return "functional";
+}
+
+function getEditionServerSnapshot(): ChangelogEdition {
+  return "functional";
+}
+
+function saveEditionPreference(next: ChangelogEdition): void {
+  try {
+    window.localStorage.setItem(EDITION_STORAGE_KEY, next);
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+  for (const listener of editionListeners) {
+    listener();
+  }
+}
 
 interface ReleaseHistoryTabProps {
   onUnauthorized?: () => void;
@@ -100,6 +156,11 @@ export function ReleaseHistoryTab({
   const [payload, setPayload] = useState<ChangelogPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const selectedEdition = useSyncExternalStore(
+    subscribeEditionPreference,
+    getEditionPreferenceSnapshot,
+    getEditionServerSnapshot
+  );
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [showRawMarkdown, setShowRawMarkdown] = useState<boolean>(false);
@@ -247,11 +308,46 @@ export function ReleaseHistoryTab({
     }
   }, [initialCommitHash, loadedVersion, onUnauthorized, updateStatus]);
 
+  const activeEditionData = useMemo<ChangelogEditionData | null>(() => {
+    if (!payload) return null;
+    const editions = payload.editions;
+    if (editions) {
+      const requested = editions[selectedEdition];
+      if (requested?.available) {
+        return requested;
+      }
+      const fallback = editions[payload.defaultEdition] ?? editions.technical;
+      if (fallback) {
+        return fallback;
+      }
+    }
+    return {
+      edition: "technical",
+      filename: "CHANGELOG.md",
+      available: true,
+      rawMarkdown: payload.rawMarkdown,
+      releases: payload.releases,
+      categories: payload.categories,
+      totalReleases: payload.totalReleases,
+      totalChanges: payload.totalChanges,
+    };
+  }, [payload, selectedEdition]);
+
+  const effectiveCategory = useMemo(() => {
+    if (!activeEditionData || selectedCategory === "all") {
+      return "all";
+    }
+    const exists = activeEditionData.categories.some(
+      (cat) => cat.toLowerCase() === selectedCategory.toLowerCase()
+    );
+    return exists ? selectedCategory : "all";
+  }, [activeEditionData, selectedCategory]);
+
   const filteredReleases = useMemo<ChangelogRelease[]>(() => {
-    if (!payload) return [];
+    if (!activeEditionData) return [];
     const q = searchQuery.trim().toLowerCase();
 
-    return payload.releases
+    return activeEditionData.releases
       .map((release) => {
         const versionOrDateMatch =
           q.length > 0 &&
@@ -262,8 +358,8 @@ export function ReleaseHistoryTab({
         const categories = release.categories
           .filter(
             (cat) =>
-              selectedCategory === "all" ||
-              cat.name.toLowerCase() === selectedCategory.toLowerCase()
+              effectiveCategory === "all" ||
+              cat.name.toLowerCase() === effectiveCategory.toLowerCase()
           )
           .map((cat) => {
             if (!q || versionOrDateMatch) return cat;
@@ -290,23 +386,28 @@ export function ReleaseHistoryTab({
         };
       })
       .filter((release) => release.categories.length > 0);
-  }, [payload, searchQuery, selectedCategory]);
+  }, [activeEditionData, searchQuery, effectiveCategory]);
 
   const filteredChangesCount = useMemo(
     () => filteredReleases.reduce((sum, rel) => sum + rel.totalChanges, 0),
     [filteredReleases]
   );
 
+  const handleSelectEdition = useCallback((edition: ChangelogEdition) => {
+    saveEditionPreference(edition);
+    setCopied(false);
+  }, []);
+
   const handleCopyMarkdown = async () => {
-    if (!payload?.rawMarkdown) return;
+    if (!activeEditionData?.rawMarkdown) return;
     try {
-      await navigator.clipboard.writeText(payload.rawMarkdown);
+      await navigator.clipboard.writeText(activeEditionData.rawMarkdown);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback for non-HTTPS contexts
       const textarea = document.createElement("textarea");
-      textarea.value = payload.rawMarkdown;
+      textarea.value = activeEditionData.rawMarkdown;
       textarea.style.position = "fixed";
       textarea.style.opacity = "0";
       document.body.appendChild(textarea);
@@ -319,14 +420,14 @@ export function ReleaseHistoryTab({
   };
 
   const handleDownloadMarkdown = () => {
-    if (!payload?.rawMarkdown) return;
-    const blob = new Blob([payload.rawMarkdown], {
+    if (!payload || !activeEditionData?.rawMarkdown) return;
+    const blob = new Blob([activeEditionData.rawMarkdown], {
       type: "text/markdown;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `rpi_stat-v${payload.activeVersion}-CHANGELOG.md`;
+    link.download = `rpi_stat-v${payload.activeVersion}-${activeEditionData.filename}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -334,7 +435,7 @@ export function ReleaseHistoryTab({
   };
 
   const isFiltered =
-    searchQuery.trim().length > 0 || selectedCategory !== "all";
+    searchQuery.trim().length > 0 || effectiveCategory !== "all";
 
   if (loading && !payload) {
     return (
@@ -360,7 +461,11 @@ export function ReleaseHistoryTab({
     );
   }
 
-  if (!payload) return null;
+  if (!payload || !activeEditionData) return null;
+
+  const activeEdition = activeEditionData.edition;
+  const functionalAvailable = payload.editions?.functional?.available ?? false;
+  const technicalAvailable = payload.editions?.technical?.available ?? true;
 
   return (
     <div className="space-y-4">
@@ -436,6 +541,48 @@ export function ReleaseHistoryTab({
 
       {/* Top Search, Filter, Actions & Active Version Card */}
       <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-slate-200/90 dark:border-zinc-800 p-4 sm:p-5 shadow-xs space-y-3.5">
+        {/* Edition Switcher: Functional vs Technical Changelog */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80 dark:border-zinc-800">
+          <div
+            role="group"
+            aria-label="Changelog edition"
+            className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 w-full sm:w-auto"
+          >
+            <button
+              type="button"
+              disabled={!functionalAvailable}
+              aria-pressed={activeEdition === "functional"}
+              onClick={() => handleSelectEdition("functional")}
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
+                activeEdition === "functional"
+                  ? "bg-white dark:bg-zinc-800 text-indigo-700 dark:text-indigo-300 shadow-xs border border-indigo-500/25 dark:border-indigo-400/25"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 border border-transparent"
+              }`}
+            >
+              Functional
+            </button>
+            <button
+              type="button"
+              disabled={!technicalAvailable}
+              aria-pressed={activeEdition === "technical"}
+              onClick={() => handleSelectEdition("technical")}
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
+                activeEdition === "technical"
+                  ? "bg-white dark:bg-zinc-800 text-indigo-700 dark:text-indigo-300 shadow-xs border border-indigo-500/25 dark:border-indigo-400/25"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 border border-transparent"
+              }`}
+            >
+              Technical
+            </button>
+          </div>
+
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {activeEdition === "functional"
+              ? "Plain-language user features, workflows, and fixes"
+              : "Engineering notes, modules, API endpoints, and scripts"}
+          </p>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-2.5">
           {/* Search Input */}
           <div className="relative flex-1">
@@ -485,13 +632,13 @@ export function ReleaseHistoryTab({
 
           {/* Category Dropdown */}
           <select
-            value={selectedCategory}
+            value={effectiveCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             aria-label="Filter by category"
             className="sm:w-48 px-3 py-2 rounded-xl text-sm font-medium bg-slate-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 border border-slate-200/90 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 cursor-pointer"
           >
             <option value="all">All categories</option>
-            {payload.categories.map((cat) => (
+            {activeEditionData.categories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
@@ -688,13 +835,13 @@ export function ReleaseHistoryTab({
           <div className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
             {isFiltered ? (
               <>
-                {filteredReleases.length}/{payload.totalReleases} releases &bull;{" "}
-                {filteredChangesCount} changes
+                {filteredReleases.length}/{activeEditionData.totalReleases}{" "}
+                releases &bull; {filteredChangesCount} changes
               </>
             ) : (
               <>
-                {payload.totalReleases} releases &bull; {payload.totalChanges}{" "}
-                changes
+                {activeEditionData.totalReleases} releases &bull;{" "}
+                {activeEditionData.totalChanges} changes
               </>
             )}
             {lastCheckedAt && <> &bull; Checked {lastCheckedAt}</>}
@@ -707,14 +854,14 @@ export function ReleaseHistoryTab({
         <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-slate-200/90 dark:border-zinc-800 p-4 sm:p-5 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-mono font-semibold text-zinc-600 dark:text-zinc-400">
-              CHANGELOG.md
+              {activeEditionData.filename}
             </span>
             <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
-              {payload.rawMarkdown.split("\n").length} lines
+              {activeEditionData.rawMarkdown.split("\n").length} lines
             </span>
           </div>
           <pre className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 text-xs font-mono text-zinc-800 dark:text-zinc-200 overflow-x-auto whitespace-pre-wrap break-words leading-relaxed max-h-[65vh] overflow-y-auto">
-            {payload.rawMarkdown}
+            {activeEditionData.rawMarkdown}
           </pre>
         </div>
       ) : filteredReleases.length === 0 ? (

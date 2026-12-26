@@ -64,6 +64,20 @@ _Avoid_: Speed scan, live ping job, quality session
 The persisted redacted Markdown summary produced by a completed **Speed Test Run**, paired with extracted headline metrics and findings.
 _Avoid_: Summary dump, netdiag export, speed log
 
+### Release Notes
+
+**Release History**:
+The `Tools` view accessible to both **Read-Only Profile** and **Admin Profile** sessions for browsing versioned product updates in either the **Functional Changelog** or **Technical Changelog** edition.
+_Avoid_: Version log, update feed, patch list
+
+**Functional Changelog**:
+The user-facing release log (`CHANGELOG.functional.md`) describing product capabilities, workflows, and visible fixes in plain language without file paths, APIs, or code identifiers.
+_Avoid_: Simple changelog, non-dev notes, summary log
+
+**Technical Changelog**:
+The engineering release log (`CHANGELOG.md`) detailing modules, API endpoints, scripts, configuration variables, and security controls introduced in each release.
+_Avoid_: Full changelog, dev log, raw changelog
+
 ### Accessibility & Connectivity
 
 **Accessibility Monitor**:
