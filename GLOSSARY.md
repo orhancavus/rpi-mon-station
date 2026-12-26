@@ -50,6 +50,20 @@ _Avoid_: Scan log, dump, audit transcript
 The Git-tracked runtime bundle (`scripts/link-analyzer/`) containing the `link-architecture-investigator` instructions, report template, and `analyze_bundles.py` helper shipped into isolated production releases (overridable via `LINK_ANALYZER_SKILL_DIR`).
 _Avoid_: Local skill copy, `.agents` folder
 
+### Tools & Speed Test
+
+**Speed Test**:
+The **Admin Profile**-only `Tools` utility that runs local NetDiag network diagnostics (link telemetry, concurrent gateway/external ping, and throughput/loaded-latency testing) and displays each **Speed Test Report**.
+_Avoid_: Bandwidth checker, quality tab, netdiag tab
+
+**Speed Test Run**:
+An asynchronous, single-concurrency background execution of NetDiag (`netdiag scan --count 20 --output summary.md --md-style basic`) with live stage progress and cancel support.
+_Avoid_: Speed scan, live ping job, quality session
+
+**Speed Test Report**:
+The persisted redacted Markdown summary produced by a completed **Speed Test Run**, paired with extracted headline metrics and findings.
+_Avoid_: Summary dump, netdiag export, speed log
+
 ### Accessibility & Connectivity
 
 **Accessibility Monitor**:

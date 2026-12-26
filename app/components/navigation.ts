@@ -7,6 +7,7 @@ export type ActiveTab =
   | "actions"
   | "security"
   | "network-scans"
+  | "speed-test"
   | "link-analyzer"
   | "power-schedule"
   | "changelog";
@@ -99,6 +100,15 @@ export const NAV_SUB_ITEMS: readonly NavSubItemConfig[] = [
     label: "Network Scans",
     shortLabel: "Network Scans",
     description: "Scan active devices and open ports on the Raspberry Pi's local network",
+    requiresAdmin: true,
+  },
+  {
+    id: "speed-test",
+    group: "tools",
+    label: "Speed Test",
+    shortLabel: "Speed Test",
+    description:
+      "Measure download/upload speed, loaded latency, and gateway/external ping via NetDiag",
     requiresAdmin: true,
   },
   {

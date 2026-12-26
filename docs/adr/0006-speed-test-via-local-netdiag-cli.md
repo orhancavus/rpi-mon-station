@@ -1,0 +1,16 @@
+# Run Speed Test via Asynchronous Local `netdiag` CLI Execution
+
+We implement the **Speed Test** tool (`Tools` → `speed-test`, `/api/speed-test`) as an **Admin Profile**-only asynchronous, single-concurrency background job runner (`lib/speed-test.ts`) that invokes the host-installed `netdiag` CLI with the fixed read-only command `netdiag scan --count 20 --output summary.md --md-style basic`. Because `rpi-stat.service` runs with a minimal `PATH` that excludes `~/.local/bin`, the binary is resolved via `NETDIAG_BIN` → `PATH` → `$HOME/.local/bin/netdiag` (with `/usr/sbin:/sbin` ensured in the sanitized child `PATH` so `ip`, `iw`, and `ping` remain discoverable). Each **Speed Test Run** executes inside an ephemeral temp directory passed via `NETDIAG_EXPORT_DIR` (preventing writes into `/opt/rpi_stat/current`), streams stdout progress steps to client polling, enforces a 120-second hard timeout with `SIGTERM` → `SIGKILL` cancel support, keeps NetDiag's default SQLite sync (`~/.local/share/netdiag/sessions.db`) intact, parses headline KPIs and findings from the generated redacted `summary.md`, and persists up to 20 completed **Speed Test Reports** under `<RPI_STAT_DATA_DIR>/speed-tests/` (surfacing failed or cancelled runs inline without polluting history).
+
+## Considered Options
+
+- **Reimplementing ping and HTTPS throughput probes directly in Node.js**: Rejected because `netdiag-tui` already provides consistent Wi-Fi/Ethernet link discovery, concurrent gateway/external ping statistics (p95, packet loss), Cloudflare HTTPS loaded-latency/RPM probing, conservative findings, privacy redaction, and shared CLI SQLite history.
+- **Wrapping `netdiag` in `bubblewrap` (`bwrap`) like `lib/link-analyzer.ts`**: Rejected because unlike `agy` (an LLM agent that executes arbitrary tools against untrusted URLs), `netdiag` is invoked with zero user input, hardcoded read-only flags, and a sanitized environment—and needs read access to `/sys/class/net`, `/proc/net/wireless`, system `ping`/`ip`/`iw`, and `~/.local/share/netdiag/sessions.db`.
+- **Synchronous `POST /api/speed-test` waiting for completion**: Rejected because `--count 20` plus the HTTPS quality probe takes ~30–40s (up to ~75–90s on degraded links), preventing live stage progress, mid-run cancellation, and reload resilience.
+- **Running `netdiag scan` with JSON output instead of `--md-style basic`**: Rejected because the user-facing report centers on NetDiag's redacted `summary.md` (`--md-style basic`) rendered via `MarkdownReport`; parsing its deterministic summary table and findings avoids running a second scan or diverging from the CLI export.
+
+## Consequences
+
+- Production releases under `/opt/rpi_stat/current` stay read-only and self-contained for UI/API logic, while depending on a working host `netdiag` binary (failing closed with a clear UI availability diagnostic if missing or broken).
+- Both `proxy.ts` (`isAdminOnlyApi`) and `/api/speed-test/*` route handlers enforce **Admin Profile** auth, CSRF protection on mutating requests (`POST`/`DELETE`), and `NO_STORE_HEADERS`.
+- Any in-progress run interrupted by a server restart clears cleanly on startup rather than leaving a stuck polling state, and headline KPI parsing degrades gracefully for Ethernet links (no Wi-Fi row), `n/a` values, or `Quality Test` errors/skips.

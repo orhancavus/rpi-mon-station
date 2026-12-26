@@ -35,6 +35,7 @@ import { cleanupCacheBustParams } from "@/lib/client-refresh";
 import { SecurityCheckTab } from "./SecurityCheckTab";
 import { LinkAnalyzerTab } from "./LinkAnalyzerTab";
 import { NetworkScansTab } from "./NetworkScansTab";
+import { SpeedTestTab } from "./SpeedTestTab";
 import { PowerScheduleTab } from "./PowerScheduleTab";
 import { ReleaseHistoryTab } from "./ReleaseHistoryTab";
 import { MetricSparkline } from "./MetricSparkline";
@@ -505,6 +506,24 @@ function renderSubTabIcon(tab: ActiveTab, className = "w-4 h-4 shrink-0") {
           <path d="M7.76 16.24a6 6 0 0 1 0-8.49" />
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
           <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
+        </svg>
+      );
+    case "speed-test":
+      return (
+        <svg
+          className={`${className} text-sky-500`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M22 12a10 10 0 1 0-17.07 7.07" />
+          <path d="M12 12l4.5-4.5" />
+          <circle cx="12" cy="12" r="1.5" />
+          <path d="M19.07 19.07A10 10 0 0 0 22 12" />
         </svg>
       );
     case "link-analyzer":
@@ -6078,6 +6097,11 @@ export function RaspberryPiStats({
       {/* TAB 5: LOCAL NETWORK SCANS (ADMIN ONLY) */}
       {activeTab === "network-scans" && isAdmin && (
         <NetworkScansTab onUnauthorized={handleUnauthorizedSession} />
+      )}
+
+      {/* TAB 5A: SPEED TEST (ADMIN ONLY) */}
+      {activeTab === "speed-test" && isAdmin && (
+        <SpeedTestTab onUnauthorized={handleUnauthorizedSession} />
       )}
 
       {/* TAB 5B: LINK ANALYZER (ADMIN ONLY) */}

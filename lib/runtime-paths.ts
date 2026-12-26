@@ -9,6 +9,7 @@ export const RUNTIME_ENV_KEYS = [
   "NEXT_DIST_DIR",
   "AGY_BIN",
   "BWRAP_BIN",
+  "NETDIAG_BIN",
   "LINK_ANALYZER_SKILL_DIR",
   "CLOUDFLARED_METRICS_URL",
 ] as const;
@@ -91,6 +92,14 @@ export function getSecurityReportsDir(): string {
  */
 export function getLinkAnalysesDir(): string {
   return path.join(getDataDir(), "link-analyses");
+}
+
+/**
+ * Directory for persisted Speed Test reports (`reports.json`).
+ * Always stored under `<getDataDir()>/speed-tests`.
+ */
+export function getSpeedTestsDir(): string {
+  return path.join(getDataDir(), "speed-tests");
 }
 
 /**

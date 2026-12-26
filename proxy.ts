@@ -89,6 +89,8 @@ export function proxy(request: NextRequest) {
       pathname.startsWith("/api/security-check/") ||
       pathname === "/api/network-scans" ||
       pathname.startsWith("/api/network-scans/") ||
+      pathname === "/api/speed-test" ||
+      pathname.startsWith("/api/speed-test/") ||
       pathname === "/api/link-analyzer" ||
       pathname.startsWith("/api/link-analyzer/") ||
       pathname === "/api/power-schedule" ||
