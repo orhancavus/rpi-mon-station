@@ -4,6 +4,14 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.26.0] - 2026-12-27
+
+### Added
+- **Speed Test Tool (`Tools → Speed Test`):**
+  - Added an **Admin Profile**-only **Speed Test** sub-tab (`app/components/SpeedTestTab.tsx`, registered as `speed-test` right after `Network Scans` in `app/components/navigation.ts` and wired into `app/components/RaspberryPiStats.tsx`) with a one-click **Run Speed Test** trigger, live progress log, elapsed timer, mid-run **Cancel Run** button, inline dismissible failed/cancelled banner with **Retry**, 4 mobile-friendly KPI cards (Download, Upload, Loaded Latency/RPM, External & Gateway Ping) with run-over-run delta badges, connection/findings summary pills, `MarkdownReport` viewer (`Rendered`/`Raw`, `Copy .md`, timestamped `Download .md`), and selectable 20-report history with delete support.
+  - Added asynchronous single-concurrency execution and defensive `--md-style basic` Markdown parsing (`lib/speed-test.ts`, `app/api/speed-test/route.ts`, `app/api/speed-test/[id]/route.ts`, enforced in `proxy.ts`) invoking local `netdiag scan --count 20 --output summary.md --md-style basic` (resolved via `NETDIAG_BIN` → `PATH` → `$HOME/.local/bin/netdiag`, documented in `.env.example` and `lib/runtime-paths.ts`) inside an ephemeral `NETDIAG_EXPORT_DIR` with sanitized environment variables, a 120-second hard timeout, process-group `SIGTERM`/`SIGKILL` cancellation, NetDiag SQLite session sync preserved, and atomic persistence of up to 20 completed **Speed Test Reports** under `<RPI_STAT_DATA_DIR>/speed-tests/`.
+  - Updated `GLOSSARY.md` with **Speed Test**, **Speed Test Run**, and **Speed Test Report** vocabulary and recorded `docs/adr/0006-speed-test-via-local-netdiag-cli.md`.
+
 ## [1.25.0] - 2026-12-19
 
 ### Added
