@@ -4,6 +4,15 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.27.0] - 2026-12-27
+
+### Added
+- **Functional & Technical Changelog Editions (`Tools → Release History`):**
+  - Added root `CHANGELOG.functional.md` with full 1-to-1 version parity (`v1.0.0` – `v1.27.0`) written in plain user-facing English without file paths, API routes, script names, or code identifiers.
+  - Extended `lib/changelog.ts` (`getChangelogData()`) to parse both `CHANGELOG.functional.md` and `CHANGELOG.md` and return `defaultEdition` plus `editions: { functional, technical }` (preserving backward-compatible top-level fields) in a single `GET /api/changelog` payload.
+  - Added a hydration-safe `Functional` | `Technical` segmented edition switcher (`useSyncExternalStore` + `localStorage`, defaulting to `Functional`) in `app/components/ReleaseHistoryTab.tsx` so search, category filtering, release/change counts, `Raw Markdown`, `Copy`, and `Download (.md)` (`rpi_stat-vX.Y.Z-CHANGELOG.functional.md` vs `rpi_stat-vX.Y.Z-CHANGELOG.md`) switch instantaneously.
+  - Updated `app/components/navigation.ts`, `GLOSSARY.md` (**Release History**, **Functional Changelog**, **Technical Changelog**), `docs/DEVELOPMENT_STANDARD.md`, and `docs/DEPLOYMENT_STANDARD.md` so both changelogs stay in lockstep on future releases.
+
 ## [1.26.0] - 2026-12-27
 
 ### Added
