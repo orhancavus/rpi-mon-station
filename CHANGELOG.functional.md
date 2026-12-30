@@ -4,6 +4,13 @@ Plain-language release notes for **Raspberry Pi System Monitor** focused on user
 
 For detailed engineering notes (modules, endpoints, scripts, and architecture), see the Technical Changelog (`CHANGELOG.md`).
 
+## [1.27.1] - 2026-12-30
+
+### Changed
+- **Unified App & Tunnel Control Command:**
+  - Replaced the separate startup, tunnel, and restart helper scripts with a single unified command for starting, stopping, restarting, building, checking status, and toggling boot auto-start for both the dashboard and its Cloudflare Tunnel.
+  - Added automatic service detection, safe port-conflict checks before rebuilding, graceful shutdown with dry-run previews, and a combined status view showing runtime health, boot startup state, and endpoint reachability.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added

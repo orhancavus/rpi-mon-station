@@ -4,6 +4,13 @@ All notable changes to `rpi_stat` (Raspberry Pi System Monitor) are documented i
 
 For detailed security hardening notes (`v1.2.0` – `v1.7.0`), see [docs/SECURITY_CHANGELOG.md](docs/SECURITY_CHANGELOG.md).
 
+## [1.27.1] - 2026-12-30
+
+### Changed
+- **Unified App & Tunnel Lifecycle CLI (`rpi-stat.sh`):**
+  - Consolidated the root operational scripts (`start-prod.sh`, `run_with_tunel.sh`, `restart-tunnel.sh`) plus graceful stop, status, and boot-service management into a single `rpi-stat.sh` CLI supporting `start` (with `--tunnel`, `--host`, `--port`, `--build-only`, `--no-build`, `--no-stop`, `--systemd`), `stop` (systemd + local wrappers, Next.js servers, and `cloudflared` quick tunnels with `--app-only`, `--tunnel-only`, `--keep-cloudflared-service`, `--local-only`, `--systemd-only`, `--include-systemd`, `--timeout`, `--dry-run`), `restart` (auto-detecting `rpi-stat.service` vs legacy `rpi-stat-tunnel.service`, live `journalctl` wait, and local/`PUBLIC_URL` HTTP checks), `status` (runtime + boot state, listeners, local processes, and HTTP health), `enable`/`disable` (boot auto-start management), and `build`.
+  - Updated `package.json` (`start:prod`), `scripts/deploy-prod.sh` (`--in-place`), `scripts/security-check.mjs` (`/rpi-stat.sh` and `/install.sh` probes plus LAN isolation hint), `scripts/setup-prod-env.sh`, `install.sh`, `.env.example`, `README.md`, `docs/STARTUP_SERVICE.md`, `docs/DEPLOYMENT_STANDARD.md`, and `docs/TESTING_STANDARD.md` to use `./rpi-stat.sh`.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added
