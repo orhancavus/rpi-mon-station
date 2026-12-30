@@ -65,7 +65,7 @@ Canlı servis tek komutla ön-kontroller, canlı ayaktayken izole release derlem
 # Tek komutla bir önceki release'e anında geri alma:
 ./scripts/deploy-prod.sh --rollback
 ```
-> Not: İlk kez kurulum için `sudo ./scripts/setup-prod-env.sh <linux-user>` çalıştırılır. Eski tek dizinli kurulumlar için `--in-place` (veya doğrudan `./restart-tunnel.sh`) desteklenmeye devam eder.
+> Not: İlk kez kurulum için `sudo ./scripts/setup-prod-env.sh <linux-user>` çalıştırılır. Eski tek dizinli kurulumlar için `--in-place` (veya doğrudan `./rpi-stat.sh restart`) desteklenmeye devam eder.
 
 ### Ortam & Veri Ayrımı Değişkenleri
 Runtime konfigürasyon ve veri dosyalarını kod dizininden ayırmak için şu opsiyonel ortam değişkenleri desteklenir (`lib/runtime-paths.ts`):
@@ -117,7 +117,7 @@ Canlıda beklenmeyen bir hata tespit edilirse:
 
 | Belirti | Olası Neden | Çözüm |
 | :--- | :--- | :--- |
-| **Sayfa stilsiz açılıyor / dev siyah SVG'ler** | Canlı `next-server` çalışırken aynı dizinde `npm run build` alınması sonucu `.next/static/chunks/*.css` hash uyumsuzluğu | `./restart-tunnel.sh` çalıştırın; tarayıcıda yenileyin |
+| **Sayfa stilsiz açılıyor / dev siyah SVG'ler** | Canlı `next-server` çalışırken aynı dizinde `npm run build` alınması sonucu `.next/static/chunks/*.css` hash uyumsuzluğu | `./rpi-stat.sh restart` çalıştırın; tarayıcıda yenileyin |
 | **Restart hemen sonrası kısa süreli `HTTP 502`** | `next-server` henüz ayağa kalkarken `cloudflared` bağlantısı tazeleniyordur | 2–5 saniye bekleyip `curl` kontrolünü tekrarlayın |
 | **Yeni `config/*.json` değişikliği görünmüyor** | Sağlık kontrolleri `mtimeMs` ile otomatik yenilenir; `actions.json` için `Reload Actions` gerekir | UI'dan `Reload Actions` veya `Check Now` butonunu kullanın |
 | **Oturum açma `HTTP 429`** | `lib/rate-limit.ts` brute-force koruması devreye girmiştir | `Retry-After` süresi kadar bekleyin; `journalctl -u rpi-stat-tunnel` loglarını kontrol edin |

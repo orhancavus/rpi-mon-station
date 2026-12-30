@@ -28,7 +28,7 @@ Her özellik veya hata düzeltmesi aşağıdaki 4 kapıdan sırayla geçmeden me
    - `npm run dev:isolated` komutu `NEXT_DIST_DIR=.next-dev`, `RPI_STAT_ENV=development`, `RPI_STAT_DATA_DIR=.dev-data` ve `RPI_STAT_CONFIG_DIR=.dev-config` ayarlarıyla `127.0.0.1:3001` üzerinde çalışır.
    - Canlı `.next/` klasörüne, canlı port `3000`'e ve canlı `config/` + `data/` dosyalarına **hiç dokunmaz**; arayüz üst barında amber **`DEV`** rozeti gösterir.
 2. **Canlı ortam çalışırken üretim derlemesi alıyorsanız:**
-   - Test tamamlandıktan sonra canlı ortamı mutlaka `./scripts/deploy-prod.sh` (veya `./restart-tunnel.sh`) ile yeniden başlatarak `.next/` dizini ile çalışan `next-server` sürecini senkronize edin; **veya**
+   - Test tamamlandıktan sonra canlı ortamı mutlaka `./scripts/deploy-prod.sh` (veya `./rpi-stat.sh restart`) ile yeniden başlatarak `.next/` dizini ile çalışan `next-server` sürecini senkronize edin; **veya**
    - Geliştirme/test çalışmalarını `git worktree` ile ayrı bir klasörde yürütün (önerilen sıfır kesinti yöntemi).
 3. **İzole Test Sunucusu Kuralları:**
    - Canlı port (`3000`) yerine geçici bir yerel port kullanın (ör. `127.0.0.1:3001` veya `127.0.0.1:3099`).

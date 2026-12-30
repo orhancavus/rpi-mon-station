@@ -385,7 +385,7 @@ print_summary() {
     echo "  Live logs         : journalctl -u ${SERVICE_NAME} -f"
     echo "  Dashboard URL     : http://${display_host}:${PORT}"
   else
-    echo "  Start manually    : cd ${INSTALL_DIR} && ./start-prod.sh --host ${HOST} --port ${PORT}"
+    echo "  Start manually    : cd ${INSTALL_DIR} && ./rpi-stat.sh start --host ${HOST} --port ${PORT}"
     echo "  Dashboard URL     : http://${display_host}:${PORT}"
   fi
   echo ""

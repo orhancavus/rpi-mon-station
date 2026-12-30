@@ -875,7 +875,12 @@ function looksLikeSensitiveExposure(reqPath, response, text) {
       (text.includes("## Executive Summary") && text.includes("| ID | Category |"))
     );
   }
-  if (reqPath === "/start-prod.sh" || reqPath === "/run_with_tunel.sh") {
+  if (
+    reqPath === "/rpi-stat.sh" ||
+    reqPath === "/install.sh" ||
+    reqPath === "/start-prod.sh" ||
+    reqPath === "/run_with_tunel.sh"
+  ) {
     if (isHtmlDoc) return false;
     return (
       text.includes("#!/usr/bin/env bash") ||
@@ -2358,8 +2363,8 @@ async function runSuite(opts) {
     "/config/health-checks.json",
     "/package.json",
     "/security-report.md",
-    "/start-prod.sh",
-    "/run_with_tunel.sh",
+    "/rpi-stat.sh",
+    "/install.sh",
   ];
 
   const sensitiveProbes = await Promise.all(
@@ -2794,7 +2799,7 @@ async function runSuite(opts) {
         : `Port ${opts.port} is NOT reachable on LAN IP ${opts.lanIp} (${appTcp.reason}).`,
       `TCP connect probe to \`${opts.lanIp}:${opts.port}\` result: \`${appTcp.reason}\`.`,
       appTcp.reachable
-        ? "Bind `rpi_stat` to `127.0.0.1` (`./start-prod.sh --host 127.0.0.1`) so only the local `cloudflared` tunnel can reach it."
+        ? "Bind `rpi_stat` to `127.0.0.1` (`./rpi-stat.sh start --host 127.0.0.1`) so only the local `cloudflared` tunnel can reach it."
         : ""
     );
 

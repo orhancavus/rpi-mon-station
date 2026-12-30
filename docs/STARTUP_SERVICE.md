@@ -66,13 +66,21 @@ WantedBy=multi-user.target
 ./scripts/deploy-prod.sh --rollback
 ```
 
-### Start / Stop / Restart & Logs
+### Start / Stop / Restart, Boot & Logs
 
 ```bash
+# Unified control CLI (auto-detects rpi-stat.service + cloudflared.service):
+./rpi-stat.sh status
+./rpi-stat.sh enable      # Enable app + tunnel on boot
+./rpi-stat.sh disable     # Disable app + tunnel on boot
+./rpi-stat.sh restart     # Restart service with live log watch & HTTP check
+./rpi-stat.sh stop        # Stop app + tunnel (systemd & local)
+
+# Direct systemd commands:
 sudo systemctl status rpi-stat cloudflared
 sudo systemctl restart rpi-stat
 journalctl -u rpi-stat -f
 journalctl -u rpi-stat -n 100 --no-pager
 ```
 
-> **Legacy service note:** The older `rpi-stat-tunnel.service` (which rebuilt in-place and ran a duplicate `trycloudflare` Quick Tunnel) is superseded by `rpi-stat.service` + `cloudflared.service`.
+> **Legacy service note:** The older `rpi-stat-tunnel.service` (which rebuilt in-place and ran a `trycloudflare` Quick Tunnel via `ExecStart=<repo>/rpi-stat.sh start --tunnel`) is superseded by `rpi-stat.service` + `cloudflared.service` enabled on boot. Keep only one of `rpi-stat.service` or `rpi-stat-tunnel.service` enabled so they do not conflict on port `3000`.

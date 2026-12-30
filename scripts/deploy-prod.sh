@@ -18,7 +18,7 @@ set -Eeuo pipefail
 #
 #   3) Legacy in-place mode (--in-place, or default when /opt/rpi_stat/current
 #      is not yet set up):
-#      Runs tsc + eslint (unless --skip-checks), restarts via ./restart-tunnel.sh,
+#      Runs tsc + eslint (unless --skip-checks), restarts via ./rpi-stat.sh restart,
 #      and verifies live HTML + CSS.
 
 export NVM_DIR="${HOME}/.nvm"
@@ -53,7 +53,7 @@ Usage: scripts/deploy-prod.sh [OPTIONS]
 
 Options:
   --prod-dir <dir>     Deploy into an isolated release directory (<dir>/releases + current symlink)
-  --in-place           Force legacy single-directory deploy via ./restart-tunnel.sh
+  --in-place           Force legacy single-directory deploy via ./rpi-stat.sh restart
   --rollback           Roll back <prod-dir>/current to the previous release and restart
   --no-restart         Build release and update current symlink without restarting systemd (for initial cutover)
   --ref <git-ref>      Git ref to export in release-directory mode (default: HEAD)
@@ -292,9 +292,9 @@ deploy_in_place() {
   read_public_url_from_env "${REPO_ROOT}/.env"
   run_prechecks
 
-  info "Deploying current workspace via ./restart-tunnel.sh (service: ${SERVICE})..."
+  info "Deploying current workspace via ./rpi-stat.sh restart (service: ${SERVICE})..."
   if [[ "$DRY_RUN" == true ]]; then
-    echo "[dry-run] SERVICE=${SERVICE} HOST=${HOST} PORT=${PORT} ${REPO_ROOT}/restart-tunnel.sh"
+    echo "[dry-run] SERVICE=${SERVICE} HOST=${HOST} PORT=${PORT} ${REPO_ROOT}/rpi-stat.sh restart"
     echo "[dry-run] Verify local HTML + CSS on http://${HOST}:${PORT}/"
     if [[ -n "$PUBLIC_URL" ]]; then
       echo "[dry-run] Verify public HTML + CSS on ${PUBLIC_URL}"
@@ -303,7 +303,7 @@ deploy_in_place() {
   fi
 
   SERVICE="$SERVICE" HOST="$HOST" PORT="$PORT" PUBLIC_URL="$PUBLIC_URL" \
-    "${REPO_ROOT}/restart-tunnel.sh"
+    "${REPO_ROOT}/rpi-stat.sh" restart
 
   info "Running post-deploy HTML & CSS verification..."
   verify_live_deployment

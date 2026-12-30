@@ -180,7 +180,7 @@ ADMIN_PASSWORD_HASH=scrypt:16384:8:1:<saltHex>:<hashHex>
    chmod 600 .env
    node scripts/security-check.mjs --local-audit
    ```
-   Restart the server (e.g. `./start-prod.sh`) whenever you update `.env`. Changing a password hash immediately invalidates existing sessions for that role.
+   Restart the server (e.g. `./rpi-stat.sh restart` or `./rpi-stat.sh start`) whenever you update `.env`. Changing a password hash immediately invalidates existing sessions for that role.
 
 > **Migrating from plaintext `NORMAL_PASSWORD` / `ADMIN_PASSWORD`:** Existing `.env` files using plaintext passwords continue to work temporarily with a server-side deprecation warning. Generate hashes with `npm run hash-password`, set `NORMAL_PASSWORD_HASH` and `ADMIN_PASSWORD_HASH`, remove the plaintext `NORMAL_PASSWORD`/`ADMIN_PASSWORD` lines, run `chmod 600 .env`, and restart the server.
 
@@ -209,13 +209,19 @@ The application will start on:
 To run the optimized production build (binds to `127.0.0.1:3000` by default for safe reverse-proxy / Cloudflare Tunnel usage; pass `--host 0.0.0.0` only if you want direct LAN HTTP access):
 
 ```bash
-./start-prod.sh
+./rpi-stat.sh start
 # Or for direct LAN access:
-./start-prod.sh --host 0.0.0.0
+./rpi-stat.sh start --host 0.0.0.0
+# Or with a Cloudflare Quick Tunnel:
+./rpi-stat.sh start --tunnel
+# Stop / restart / check status:
+./rpi-stat.sh stop
+./rpi-stat.sh restart
+./rpi-stat.sh status
 ```
 
 > **Public exposure & Docker hardening:**
-> - When exposing `rpi-mon-station` via Cloudflare Tunnel (`./run_with_tunel.sh`), keep the app bound to `127.0.0.1` and place **Cloudflare Access** (Zero Trust) in front of the tunnel for defense-in-depth.
+> - When exposing `rpi-mon-station` via Cloudflare Tunnel (`./rpi-stat.sh start --tunnel`), keep the app bound to `127.0.0.1` and place **Cloudflare Access** (Zero Trust) in front of the tunnel for defense-in-depth.
 > - Avoid adding the `rpi-mon-station` service user to the `docker` group (which grants root-equivalent host access). Instead, run a read-only Docker socket proxy bound to `127.0.0.1:2375` (e.g., `tecnativa/docker-socket-proxy` with `CONTAINERS=1` and `POST=0`) and set `DOCKER_PROXY_URL=http://127.0.0.1:2375` in `.env`.
 
 ---
@@ -239,6 +245,7 @@ rpi-mon-station/
 ├── public/                      # Static assets & dashboard preview
 ├── .env.example                 # Environment variable template
 ├── install.sh                   # One-line installer & updater script
+├── rpi-stat.sh                  # Unified start/stop/restart/status/tunnel control CLI
 ├── LICENSE                      # MIT License
 ├── next.config.ts               # Next.js & Turbopack configuration
 ├── package.json
